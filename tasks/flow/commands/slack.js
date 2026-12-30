@@ -214,16 +214,19 @@ export async function uploadFileMessage() {
     }
   }
 
-  let web = new WebClient(token);
+  const clientOptions = {};
   if (process.env.HTTP_PROXY) {
     log.debug("Using Proxy", process.env.HTTP_PROXY);
-    web = new WebClient(token, {
-      agent: new HttpsProxyAgent(process.env.HTTP_PROXY),
-    });
+    clientOptions.agent = new HttpsProxyAgent(process.env.HTTP_PROXY);
   }
+  if (process.env.SLACK_API_URL) {
+    clientOptions.slackApiUrl = process.env.SLACK_API_URL;
+  }
+  const web = new WebClient(token, clientOptions);
 
   try {
-    const response = await web.files.upload(requestConfig);
+    // files.upload was retired; filesUploadV2 uses the external upload flow.
+    const response = await web.filesUploadV2(requestConfig);
     log.debug(response);
   } catch (error) {
     log.err("Well, that was unexpected.", error);

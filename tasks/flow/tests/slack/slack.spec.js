@@ -87,3 +87,48 @@ describe("slack webhook commands", function () {
     expect(run.output).to.include("longer than one Slack message holds");
   });
 });
+
+describe("slack file upload", function () {
+  this.timeout(30000);
+  let server;
+
+  beforeEach(async () => {
+    server = await mockServer((req) => {
+      if (req.path === "/api/files.getUploadURLExternal") {
+        return { status: 200, body: { ok: true, upload_url: `${server.url}/upload`, file_id: "F123" } };
+      }
+      if (req.path === "/upload") {
+        return { status: 200, body: "OK" };
+      }
+      if (req.path === "/api/files.completeUploadExternal") {
+        return { status: 200, body: { ok: true, files: [{ id: "F123" }] } };
+      }
+      if (req.path === "/api/files.upload") {
+        return { status: 200, body: { ok: false, error: "method_deprecated" } };
+      }
+      return { status: 404, body: { ok: false, error: "unknown_method" } };
+    });
+  });
+
+  afterEach(() => server.close());
+
+  it("uploads file contents with the external upload flow", async () => {
+    const run = await runCommand(
+      "slack",
+      "uploadFileMessage",
+      { token: "xoxb-test", channel: "C123", message: "Build log", fileName: "build.txt", fileTitle: "Build", fileContent: "hello", encoded: "false", filePath: "" },
+      { SLACK_API_URL: `${server.url}/api/` }
+    );
+    expect(run.code, run.output).to.equal(0);
+    expect(server.requests.map((req) => req.path)).to.deep.equal([
+      "/api/files.getUploadURLExternal",
+      "/upload",
+      "/api/files.completeUploadExternal",
+    ]);
+    expect(server.requests[0].text).to.include("build.txt");
+    expect(server.requests[1].text).to.include("hello");
+    const completed = decodeURIComponent(server.requests[2].text.replace(/\+/g, " "));
+    expect(completed).to.include("C123");
+    expect(completed).to.include("Build log");
+  });
+});
