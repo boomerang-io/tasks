@@ -219,6 +219,34 @@ for a in "$@"; do case "$a" in cyclonedx-json=*) printf '%s' '${JSON.stringify(i
   const unreachable = await runTask("scan", { image: "a/b:1", tlsVerify: "false" }, { workspace, env, fakeBin: scanners({ syft: `echo "insecure=$SYFT_REGISTRY_INSECURE_USE_HTTP" >> "$FAKE_LOG"; echo 'error: unable to load image: 401 Unauthorized' >&2; exit 1` }) });
   assert.match(unreachable.stderr, /SBOM_FAILED - syft could not read the image: .*401/);
   assert.ok(fs.readFileSync(log, "utf8").includes("insecure=true"));
+  // With a credential, TLS checking can be turned off but plain HTTP is not used.
+  fs.writeFileSync(log, "");
+  await runTask("scan", { image: ref, username: "puller", password: "pu11-pa55word", tlsVerify: "false" }, { workspace, env, fakeBin: scanners({ syft }) });
+  assert.match(fs.readFileSync(log, "utf8"), / insecure=$/m);
+});
+
+test("osv-scanner is given the Go standard library's version in the form it can compare", async () => {
+  const { workspace, env } = setup();
+  const goSbom = {
+    bomFormat: "CycloneDX",
+    components: [
+      { type: "library", name: "stdlib", version: "go1.27.5", purl: "pkg:golang/stdlib@1.27.5" },
+      { type: "library", name: "left-pad", version: "1.3.0", purl: "pkg:npm/left-pad@1.3.0" },
+      { type: "file", name: "/usr/bin/app" },
+    ],
+  };
+  fs.writeFileSync(path.join(workspace, "go.cdx.json"), JSON.stringify(goSbom));
+  const seen = path.join(tmpDir(), "osv-input.json");
+  const osv = `while [ $# -gt 0 ]; do if [ "$1" = -L ]; then cp "$2" "${seen}"; echo "NAME $(basename "$2")" >> "$FAKE_LOG"; fi; shift; done; exit 128`;
+  const out = await runTask("scan", { sbom: "go.cdx.json", scanners: "osv" }, { workspace, env, fakeBin: scanners({ "osv-scanner": osv }) });
+  assert.equal(out.code, 0, out.stderr);
+  const given = JSON.parse(fs.readFileSync(seen, "utf8"));
+  assert.deepEqual(given.components.map((c) => c.version), ["1.27.5", "1.3.0", undefined]);
+  assert.match(fs.readFileSync(env.FAKE_LOG, "utf8"), /NAME sbom\.cdx\.json/);
+  // The SBOM on the workspace is as it was given: only osv-scanner's copy differs.
+  assert.deepEqual(read(workspace, "sbom.cdx.json"), goSbom);
+  // File entries are not counted as components.
+  assert.equal(out.results.components, "2");
 });
 
 test("VEX statements are passed to grype, and what they suppress is counted", async () => {

@@ -459,7 +459,7 @@
             "name": "sbomGenerator",
             "defaultValue": "",
             "required": false,
-            "helpertext": "The image that writes the SBOM, for a cluster that cannot pull the default (docker/buildkit-syft-scanner) from Docker Hub"
+            "helpertext": "The image that writes the SBOM, in place of docker/buildkit-syft-scanner from Docker Hub: a mirror for a cluster that cannot reach it. A reference by digest (name@sha256:...) is accepted and preferred"
           },
           {
             "description": "",

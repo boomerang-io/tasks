@@ -325,7 +325,7 @@
             "name": "tlsVerify",
             "defaultValue": "true",
             "required": false,
-            "helpertext": "Off for a registry with a self-signed certificate or none"
+            "helpertext": "Off for a registry with a self-signed certificate, or with none when no password is given: a password is never sent over plain HTTP"
           },
           {
             "description": "",

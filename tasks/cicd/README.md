@@ -180,13 +180,26 @@ vex: repository/security/app.openvex.json
   digest and what is scanned is exactly what was pushed; `imageDigest` records it either way.
   `platform` picks one platform of a multi-platform image. The credential is in a registry config
   only this run can read. Dockerfile base images and missing lockfiles are things of a checkout,
-  so `unreadManifests` is empty for an image.
+  so `unreadManifests` is empty for an image. `tlsVerify: false` accepts an unverified
+  certificate, and plain HTTP only when no password is given.
+- **For an image's operating-system packages, grype is the one answering.** The OSV databases in
+  the scan image are for language ecosystems (npm, PyPI, Maven, Go and the rest), so the OSV pass
+  and the malicious-package check cover an image's language packages only, and
+  `osvSkippedEcosystems` names the distribution (Alpine, Debian, ...) it did not read.
 - **An SPDX SBOM is converted to CycloneDX** (`syft convert`) and that is what is scanned and kept
   as `sbom.cdx.json`. It is not read as it stands: the counts and the end-of-life check read
   CycloneDX components, and an SPDX document read that way has none, which would look clean. A
   document that is neither format is refused. The conversion keeps package URLs, which is what
   the scanners match on; it does not keep which file each package was found in, so `declaredOnly`
   is not assessed for an SPDX SBOM.
+- **Checked against a real daily check.** Three image SBOMs in SPDX from a released product were
+  scanned with that product's OpenVEX file and compared with its own grype and osv-scanner run of
+  the day before. Every vulnerability match that run reported was found here; the handful extra
+  were all from the database being a day newer. Every one of the 202 VEX statements suppressed
+  its match, and the OSV counts were the same. One thing that comparison found is handled:
+  offline, osv-scanner cannot compare the Go standard library's version as syft writes it
+  (`go1.27.5`) and reports every advisory it has ever had, so it is given that version as
+  `1.27.5`.
 - **`vex` takes OpenVEX documents**: a team's statements that a vulnerability does not affect a
   product, or is fixed. grype leaves those matches out of the counts, `vexSuppressed` says how
   many, the log names them, and they stay in `vulnerabilities.json` under `ignoredMatches`, so a
@@ -196,7 +209,7 @@ vex: repository/security/app.openvex.json
 
 | File in `outDir` (default `scan`) | From | Result counts |
 | --- | --- | --- |
-| `sbom.cdx.json` | syft | `components`, `digest` |
+| `sbom.cdx.json` | syft | `components` (packages and the like, not the file entries syft adds), `digest` |
 | `vulnerabilities.json` | grype, as it reports | `vulnCritical`, `vulnHigh`, `vulnMedium`, `vulnLow` |
 | `eol.json` | endoflife.date data | `eolMatches`, `eolChecked` |
 | `osv.json` | osv-scanner, as it reports | `osvVulnerabilities` |
@@ -273,7 +286,9 @@ what `copy-image` and a deploy should be given. Every tag is the one manifest.
   attached, and the pushed digest is then that of an index holding the image and its
   attestations. The SBOM is written by a scanner image the builder pulls at build time,
   `docker/buildkit-syft-scanner` from Docker Hub: a cluster that cannot reach Docker Hub mirrors
-  it and names the mirror in `sbomGenerator`, or the build fails at that step. `max` provenance
+  it and names the mirror in `sbomGenerator`, or the build fails at that step. That image is run
+  over everything the build produced, so name it by digest (`name@sha256:...`) where you can; the
+  default is a tag. `max` provenance
   records build arguments, which is one more reason a secret is never one. These are unsigned:
   they say what the builder saw, and anyone who can push to the repository can replace them.
 - **`cache`** reads and writes the layer cache at a registry reference. Without it every build
