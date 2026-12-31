@@ -135,6 +135,12 @@ They are generated: `node catalog/presets/presets.mjs` writes each file from `ru
 revision, and the tests fail when a file and the generator disagree. A new preset is an entry
 there. Each script has been run in the image against a small project of its kind.
 
+Flow fills in a param's default only when the workflow node does not carry that param. A node
+saved with `script` set to an empty string overrides the default with nothing, and the task then
+fails with `MISSING_PARAM` instead of running an empty script. The default also belongs to the
+revision a node is pinned to: a later revision's changed script reaches a node when it is moved
+to that revision.
+
 Two limits. A private package repository is the project's to configure: put the credential in
 `secretEnv` and have the project's own `settings.xml`, `.npmrc` or `pip.conf` read it from the
 environment. And the versions are the image's (JDK 21, Python 3.13, the current Node and Go): a
