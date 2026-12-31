@@ -241,6 +241,31 @@ test("dependencies read as declared, and manifests not read at all, are named in
   assert.equal(locked.results.unreadManifests, "");
 });
 
+test("osv-scanner is given the Go standard library's version in the form it can compare", async () => {
+  const { workspace, env } = setup();
+  const goSbom = {
+    bomFormat: "CycloneDX",
+    components: [
+      { type: "library", name: "stdlib", version: "go1.27.5", purl: "pkg:golang/stdlib@go1.27.5" },
+      { type: "library", name: "left-pad", version: "1.3.0", purl: "pkg:npm/left-pad@1.3.0" },
+      { type: "file", name: "/usr/bin/app" },
+    ],
+  };
+  fs.writeFileSync(path.join(workspace, "go.cdx.json"), JSON.stringify(goSbom));
+  const seen = path.join(tmpDir(), "osv-input.json");
+  const osv = `while [ $# -gt 0 ]; do if [ "$1" = -L ]; then cp "$2" "${seen}"; echo "NAME $(basename "$2")" >> "$FAKE_LOG"; fi; shift; done; exit 128`;
+  const out = await runTask("scan", { sbom: "go.cdx.json", scanners: "osv" }, { workspace, env, fakeBin: scanners({ "osv-scanner": osv }) });
+  assert.equal(out.code, 0, out.stderr);
+  const given = JSON.parse(fs.readFileSync(seen, "utf8"));
+  // Both the version field and the package URL, whichever osv-scanner reads.
+  assert.deepEqual(given.components.map((c) => [c.version, c.purl]), [["1.27.5", "pkg:golang/stdlib@1.27.5"], ["1.3.0", "pkg:npm/left-pad@1.3.0"], [undefined, undefined]]);
+  assert.match(fs.readFileSync(env.FAKE_LOG, "utf8"), /NAME sbom\.cdx\.json/);
+  // The SBOM on the workspace is as it was given: only osv-scanner's copy differs.
+  assert.deepEqual(read(workspace, "sbom.cdx.json"), goSbom);
+  // File entries are not counted as components.
+  assert.equal(out.results.components, "2");
+});
+
 test("nothing to scan fails the task", async () => {
   const { env } = setup();
   const none = await runTask("scan", {}, { env, fakeBin: scanners() });
