@@ -238,10 +238,12 @@ what `copy-image` and a deploy should be given. Every tag is the one manifest.
 
 The worker used kaniko and `img`. Neither is carried over: `img` is unmaintained; kaniko's upstream
 was archived in 2025, the forks that continue it do not build an ordinary Dockerfile unless they
-run as root, and it must run in its own image. BuildKit is the maintained builder, and it can be
-had two ways. The build is the same either way.
+run as root, and it must run in its own image. BuildKit is the maintained builder. The normal mode is in the
+task's pod: a rootless BuildKit daemon started for the one build, with nothing else to deploy.
+`buildkitHost` is an option for an operator who already runs a BuildKit daemon of their own. The
+build is the same either way.
 
-| | In the task's pod (blank `buildkitHost`) | A daemon the operator runs (`buildkitHost` set) |
+| | In the task's pod (the normal mode, blank `buildkitHost`) | Optional: a daemon the operator runs (`buildkitHost` set) |
 | --- | --- | --- |
 | What runs in the pod | a rootless BuildKit daemon for the one build, as user 2000 | only the client |
 | Privileged pod | no | no (for the task; the daemon is the operator's to secure) |
@@ -253,12 +255,13 @@ had two ways. The build is the same either way.
 | Pod Security level | below `baseline` where seccomp or AppArmor has to be set `Unconfined` explicitly | `restricted` is enough |
 | Disk | layers on the pod's own disk: its ephemeral-storage limit bounds the build | the daemon's |
 
-Flow's dispatcher sets no security context on a task pod, so the left column works on a cluster
-whose kubelet does not default seccomp to `RuntimeDefault` and whose nodes have no AppArmor
-profile in the way. Where either applies the task cannot ask for an exception (Flow has no such
-setting per task), and it fails at once with `BUILDER_UNAVAILABLE` and says so. The right column
-always works: a `buildkitd` Deployment and Service the operator runs, reached over the cluster
-network at a `tcp://` address. Have that daemon require a client certificate and give the task
+The in-pod mode needs the left column from whatever runs the pod: in short, seccomp off for this
+task's container, or a profile that permits `unshare` and `mount`. The task cannot ask for that
+itself; it is for the installation to give this task's pod. Where the pod does not have it, the
+task fails at once with `BUILDER_UNAVAILABLE` and says which of these was refused.
+
+An operator who runs their own BuildKit daemon can point the task at it with `buildkitHost`, and
+the pod then needs nothing. Have that daemon require a client certificate and give the task
 `caCertificate`, `clientCertificate` and `clientKey`; a daemon that accepts builds from anyone on
 the network runs anyone's Dockerfile, and the task warns when it connects without them.
 
@@ -278,9 +281,9 @@ to steal them:
   directory only the task's user can enter, and the builder's processes are started without the
   task's `PARAM_` variables.
 
-That is one kernel boundary, tested in a container and not on every runtime. For Dockerfiles you
-do not trust, use `buildkitHost`: the build then runs in another pod altogether, and only what
-the Dockerfile is given as a build secret is within its reach.
+That is one kernel boundary, tested in a container and not on every runtime. Where the cluster
+has a sandboxed (VM) runtime, running this task's pod in it puts a second boundary around the
+build.
 
 What has been run for real, in containers and not on a cluster: as user 2000 and unprivileged,
 with seccomp off the in-pod builder builds, pushes (anonymous and with a password), tags, caches
