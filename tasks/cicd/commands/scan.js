@@ -367,13 +367,15 @@ export async function run() {
  * The SBOM as osv-scanner can read it. syft writes the Go standard library's version the way Go
  * prints it ("go1.27.5"). Offline, osv-scanner cannot compare that with an advisory's range and
  * reports every advisory the standard library has ever had, some 170 of them. Given "1.27.5" it
- * matches correctly. So osv-scanner reads a copy with that one version rewritten; the SBOM on
- * the workspace, and what grype reads, is unchanged.
+ * matches correctly. So osv-scanner reads a copy with that version rewritten, in the version
+ * field and in the package URL; the SBOM on the workspace, and what grype reads, is unchanged.
  */
 function sbomForOsv(bom, sbom) {
-  const isStdlib = (c) => c?.name === "stdlib" && /^pkg:golang\/stdlib(@|$)/.test(String(c.purl ?? "")) && /^go\d/.test(String(c.version ?? ""));
-  if (!Array.isArray(bom?.components) || !bom.components.some(isStdlib)) return sbom;
-  const copy = { ...bom, components: bom.components.map((c) => (isStdlib(c) ? { ...c, version: String(c.version).slice(2) } : c)) };
+  const isStdlib = (c) => c?.name === "stdlib" && /^pkg:golang\/stdlib(@|$)/.test(String(c.purl ?? ""));
+  const plain = (c) => ({ ...c, version: String(c.version ?? "").replace(/^go(?=\d)/, ""), purl: String(c.purl).replace(/@v?go(?=\d)/, "@") });
+  const needs = (c) => isStdlib(c) && (/^go\d/.test(String(c.version ?? "")) || /@v?go\d/.test(String(c.purl)));
+  if (!Array.isArray(bom?.components) || !bom.components.some(needs)) return sbom;
+  const copy = { ...bom, components: bom.components.map((c) => (needs(c) ? plain(c) : c)) };
   const dir = path.join(scratchDir(), "osv");
   fs.mkdirSync(dir, { recursive: true });
   // The file name is how osv-scanner knows it is a CycloneDX SBOM.
