@@ -10,6 +10,8 @@ contract, and each stands on its own: a workflow uses the ones it needs.
 | Git Clone | `git-clone` | `boomerangio/task-cicd` | One commit of a repository checked out on the run workspace, over HTTPS with a token or SSH with a key |
 | Run Build | `run-build` | `boomerangio/task-cicd-build` | The repository's own build, test or package commands, on an image with the toolchains |
 | Scan Dependencies | `scan` | `boomerangio/task-cicd-scan` | A CycloneDX SBOM, then known vulnerabilities, end-of-life components and malicious packages, offline |
+| Build Container Image | `build-image` | `boomerangio/task-cicd-image` | An image built from a Dockerfile with BuildKit and pushed, with no Docker daemon and no privileged pod |
+| Maven, Gradle, Node.js, Python and Go Build and Test | `run-build` | `boomerangio/task-cicd-build` | Ten tasks that are Run Build with the script filled in: see [below](#build-and-test-tasks-per-language) |
 | Copy Container Image | `copy-image` | `boomerangio/task-cicd` | An image copied between registries with crane |
 | Helm Upgrade | `helm-upgrade` | `boomerangio/task-cicd` | A Helm release installed or upgraded |
 | Kubectl Apply | `kubectl-apply` | `boomerangio/task-cicd` | Manifests applied to a cluster |
@@ -20,17 +22,17 @@ seeds; this page is about how they behave.
 ## How they fit together
 
 ```
-git-clone ──► run-build ──► scan ──► copy-image ──► helm-upgrade | kubectl-apply
-   │              │           │
-   └── /workspace/repository ─┴── /workspace/scan/*.json
+git-clone ──► run-build ──► scan ──► build-image ──► copy-image ──► helm-upgrade | kubectl-apply
+   │              │           │           │
+   └── /workspace/repository ─┴───────────┴── /workspace/scan/*.json
 ```
 
 The tasks share nothing but the run workspace. `git-clone` writes the checkout to `repository`
-(any path param is absolute, or relative to `/workspace`), and `run-build` and `scan` read it from
+(any path param is absolute, or relative to `/workspace`), and `run-build`, `scan` and `build-image` read it from
 there by default, so a workflow that keeps the defaults has nothing to wire but the URL. Every image
 runs as user 2000, so what one task writes the next can change.
 
-All three images hold every command; a revision's `spec.image` picks the image with the tools its
+All four images hold every command; a revision's `spec.image` picks the image with the tools its
 command needs. They are built from one tag, `task-cicd@<version>`.
 
 ## The contract
@@ -192,6 +194,72 @@ image. No scan touches the network.
 `sbom: path/to/sbom.cdx.json` scans an SBOM made earlier instead of the checkout, for a rescan
 against a newer image's databases.
 
+## build-image
+
+```yaml
+image: registry.example.com/team/app:$(params.version)
+additionalTags: latest
+username: $(params.registryUser)
+password: $(params.registryPassword)
+platforms: linux/amd64, linux/arm64      # optional: one multi-platform image
+buildArgs: |
+  VERSION=$(params.version)
+buildSecrets: |                          # RUN --mount=type=secret,id=NPM_TOKEN ...
+  NPM_TOKEN=$(params.npmToken)
+cache: registry.example.com/team/app:cache
+```
+
+Builds the Dockerfile in `path` (default `repository`) with [BuildKit](https://github.com/moby/buildkit)
+and pushes it. `digest` is what was pushed and `image` is that as `repository@sha256:...`, which is
+what `copy-image` and a deploy should be given. Every tag is the one manifest.
+
+- **Credentials are never arguments.** `username` and `password` are for the registry of `image`;
+  `registryCredentials` takes a line per further registry (`registry username password`) for a
+  private base image or a cache elsewhere. They go in a registry config only this run can read.
+- **A secret the build needs is a build secret, not a build argument.** A build argument is
+  recorded in the image's history. A `buildSecrets` entry is mounted for the one `RUN` that asks
+  for it and is in no layer.
+- **Multi-platform is supported in one build**: `platforms` lists them, and a `RUN` for another
+  architecture runs under the emulators in the image, with nothing to set up on the node. It is
+  slow for a heavy build; a Dockerfile that cross-compiles avoids the emulation.
+- **`push: false`** builds and discards: a check that the Dockerfile builds, on a pull request.
+- **`cache`** reads and writes the layer cache at a registry reference. Without it every build
+  starts cold, since the builder's disk is the pod's and goes with it.
+
+### What it needs from the cluster
+
+The worker used kaniko and `img`. Neither is carried over: `img` is unmaintained; kaniko's upstream
+was archived in 2025, the forks that continue it do not build an ordinary Dockerfile unless they
+run as root, and it must run in its own image. BuildKit is the maintained builder, and it can be
+had two ways. The build is the same either way.
+
+| | In the task's pod (blank `buildkitHost`) | A daemon the operator runs (`buildkitHost` set) |
+| --- | --- | --- |
+| What runs in the pod | a rootless BuildKit daemon for the one build, as user 2000 | only the client |
+| Privileged pod | no | no (for the task; the daemon is the operator's to secure) |
+| User | 2000; the daemon is root only inside its own user namespace | 2000 |
+| seccomp | must allow `unshare` and `mount`: `Unconfined`, or a profile that permits them. The container runtime's default profile (`RuntimeDefault`) does not | any |
+| AppArmor | on nodes that have it, must not deny `mount`: the runtime's default profile does | any |
+| `allowPrivilegeEscalation` | must not be `false` (`newuidmap` and `newgidmap` carry a file capability) | any, `false` included |
+| Capabilities | `SETUID` and `SETGID` in the bounding set, which is the runtime's default | none: runs with all dropped |
+| Pod Security level | below `baseline` where seccomp or AppArmor has to be set `Unconfined` explicitly | `restricted` is enough |
+| Disk | layers on the pod's own disk: its ephemeral-storage limit bounds the build | the daemon's |
+
+Flow's dispatcher sets no security context on a task pod, so the left column works on a cluster
+whose kubelet does not default seccomp to `RuntimeDefault` and whose nodes have no AppArmor
+profile in the way. Where either applies the task cannot ask for an exception (Flow has no such
+setting per task), and it fails at once with `BUILDER_UNAVAILABLE` and says so. The right column
+always works: a `buildkitd` Deployment and Service the operator runs, reached over the cluster
+network. Use mutual TLS or a network policy on that Service; a daemon that accepts builds from
+anyone on the network runs anyone's Dockerfile.
+
+What has been run for real, in containers and not on a cluster: as user 2000 and unprivileged,
+with seccomp off the in-pod builder builds, pushes (anonymous and with a password), tags, caches
+and builds two platforms; with the runtime's default seccomp profile, or with privilege escalation
+off, it is refused as described; and with `buildkitHost` it builds from a container with the
+default profile, privilege escalation off and every capability dropped. AppArmor and a real
+Kubernetes pod have not been tried.
+
 ## copy-image, helm-upgrade, kubectl-apply
 
 ```yaml
@@ -238,14 +306,14 @@ The two deploy tasks take the cluster the same way: `kubeconfig` as text, or `se
 | `deploy containerRegistry` (`containerregistry.sh`) | `copy-image` | crane in place of skopeo (Wolfi's skopeo package carries critical findings; its crane does not). Whole image references; credentials in a private registry config, not arguments; TLS verified by default; every platform copied, digest unchanged |
 | `deploy helm`, `helmUpgrade` (`helm.sh`, `helm-upgrade.sh`) | `helm-upgrade` | Helm 3 and 4. Values files, `--set`, reuse-values, the wait for a pending release and rollback are kept; detecting the chart or release by listing the namespace is not |
 | `deploy kubernetes` (`kubernetes.sh`) | `kubectl-apply` | One apply for all files; manifests are no longer printed (they include Secrets); rollouts can be waited for |
+| `build container` (`package-container.sh` with img, `package-container-kaniko.sh`) | `build-image` | BuildKit in place of img and kaniko, rootless and unprivileged. The registry password is in a private config (the kaniko script printed it); build secrets are not build arguments; several platforms in one build; the digest is a result |
 | - | `scan` | New: the worker's WhiteSource step needed that product; this needs nothing but the image |
 | `compile-java.sh`, `compile-node.sh`, `compile-python.sh`, `unit-java.sh`, `unit-node.sh` | `maven-build`, `maven-test`, `gradle-build`, `gradle-test`, `node-build`, `node-test`, `python-build`, `python-test`, `go-build`, `go-test` | Definitions over `run-build` with the script filled in. Gradle and Go are new (the worker's Gradle branches exited 1). The language version is the image's, not a param that picked among installed JDKs or ran nvm |
 | `static-java.sh`, `static-node.sh`, `static-python.sh`, `static-docker.sh`, `sonarqube.sh` | not carried over | All five were one thing: a SonarQube analysis against a server the operator runs, with the scanner downloaded at run time. `scan` does not replace it (it reads dependencies, not source). A Maven or Gradle project can run its Sonar plugin from `run-build` today |
 | `lint-helm.sh`, `package-helm.sh` | not carried over yet | `helm lint` and chart packaging; Helm is in `task-cicd`, so these are a small command there when wanted |
 | `selenium-*.sh`, `whitesource.sh` | not carried over | Needed a Sauce Labs account and a WhiteSource licence |
 
-Not here yet: building a container image (the worker used kaniko and `img`; which builder to
-stand behind is undecided), packaging and publishing Helm charts, copying cosign signatures with an
+Not here yet: packaging and publishing Helm charts, copying cosign signatures with an
 image, and the worker's SonarQube, WhiteSource and Selenium steps, which a `run-build` script can
 run against a team's own server.
 

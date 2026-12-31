@@ -1,5 +1,4 @@
-import path from "path";
-import fs from "fs";
+import { authKey, basicAuth, imageRef, imageTag, repositoryOf, writeDockerConfig } from "../lib/registry.js";
 import {
   TaskError,
   asBoolean,
@@ -10,7 +9,6 @@ import {
   readParams,
   reasonFrom,
   requireParam,
-  scratchDir,
   setResults,
 } from "../lib/task.js";
 
@@ -33,12 +31,7 @@ export async function run() {
   if (platform && !/^[a-z0-9]+\/[a-z0-9]+(\/[a-z0-9]+)?$/.test(platform)) {
     throw new TaskError("INVALID_PARAM", "platform is os/arch, such as linux/amd64; blank copies every platform");
   }
-  const additionalTags = asList(input.additionalTags).map((tag) => {
-    if (!/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/.test(tag)) {
-      throw new TaskError("INVALID_PARAM", "additionalTags holds a value that is not a valid image tag");
-    }
-    return tag;
-  });
+  const additionalTags = asList(input.additionalTags).map((tag) => imageTag("additionalTags", tag));
 
   // One registry config for the run, holding the credentials for each side under its own host.
   const secrets = [];
@@ -53,7 +46,7 @@ export async function run() {
     if (!isSet(username) || !isSet(password)) {
       throw new TaskError("MISSING_PARAM", `${param}Username and ${param}Password are given together`);
     }
-    const auth = Buffer.from(`${String(username).trim()}:${String(password)}`).toString("base64");
+    const auth = basicAuth(username, password);
     secrets.push(String(password), auth);
     const key = authKey(ref);
     if (auths[key] && auths[key].auth !== auth) {
@@ -61,10 +54,7 @@ export async function run() {
     }
     auths[key] = { auth };
   }
-  const dockerConfig = path.join(scratchDir(), "docker");
-  fs.mkdirSync(dockerConfig, { recursive: true, mode: 0o700 });
-  fs.writeFileSync(path.join(dockerConfig, "config.json"), JSON.stringify({ auths }), { mode: 0o600 });
-  const env = { ...process.env, DOCKER_CONFIG: dockerConfig };
+  const env = { ...process.env, DOCKER_CONFIG: writeDockerConfig(auths) };
 
   const flags = [...(tlsVerify ? [] : ["--insecure"]), ...(platform ? ["--platform", platform] : [])];
   const crane = async (args, what, echo = true) => {
@@ -101,34 +91,4 @@ export async function run() {
 
   await setResults({ digest, destination, destinations: JSON.stringify(tagged) });
   log.good(`Copied ${source} to ${tagged.join(", ")} (${digest})`);
-}
-
-/** registry/path/name:tag or @digest, without a transport prefix. */
-function imageRef(name, raw) {
-  const value = String(raw).trim().replace(/^docker:\/\//, "");
-  if (!/^[A-Za-z0-9][A-Za-z0-9._:/@-]*$/.test(value)) {
-    throw new TaskError("INVALID_PARAM", `${name} must be an image reference such as registry.example.com/team/app:1.2.3`);
-  }
-  return value;
-}
-
-/**
- * The key a reference's credentials go under in a registry config: its host[:port], or Docker
- * Hub's own key when the reference names no registry (team/app:1) or names Docker Hub.
- */
-function authKey(ref) {
-  const first = ref.split("/")[0];
-  const isRegistry = ref.includes("/") && (first.includes(".") || first.includes(":") || first === "localhost");
-  if (!isRegistry || ["docker.io", "index.docker.io", "registry-1.docker.io"].includes(first)) {
-    return "https://index.docker.io/v1/";
-  }
-  return first;
-}
-
-/** A reference without its tag or digest. */
-function repositoryOf(ref) {
-  const noDigest = ref.split("@")[0];
-  const slash = noDigest.lastIndexOf("/");
-  const colon = noDigest.lastIndexOf(":");
-  return colon > slash ? noDigest.slice(0, colon) : noDigest;
 }

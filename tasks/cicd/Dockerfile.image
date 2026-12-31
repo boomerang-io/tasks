@@ -1,0 +1,76 @@
+# syntax=docker/dockerfile:1
+#
+# boomerangio/task-cicd-image - the image behind the `build-image` catalogue task: a container
+# image built from a Dockerfile with BuildKit and pushed, with no Docker daemon and no privileged
+# pod.
+#
+# Its own image, not part of task-cicd-build, because it is the one image here that carries
+# binaries with file capabilities (newuidmap and newgidmap, which RootlessKit uses to give the
+# daemon a user namespace). Those have no place beside a build script that runs whatever a
+# repository says.
+#
+# BuildKit is not packaged for Wolfi (it was withdrawn), so its binaries come from the project's
+# own release image, pinned by version: static Go binaries, copied as they are. RootlessKit, runc
+# and the id-mapping helpers are Wolfi's.
+
+# ---- buildkit: the project's release image, for its binaries only ----
+FROM moby/buildkit:v0.35.2-rootless AS buildkit
+
+# ---- deps: resolve this task's workspace dependencies with pnpm (as tasks/ai/Dockerfile does) ----
+FROM alpine:3.24 AS deps
+
+RUN apk add --no-cache bash coreutils nodejs npm
+
+WORKDIR /workspace
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN npm install -g pnpm@$(node -p "require('./package.json').packageManager.split('@')[1]")
+
+COPY packages/core ./packages/core
+COPY tasks/cicd ./tasks/cicd
+
+RUN pnpm install --prod --frozen-lockfile --filter @boomerang-io/task-cicd...
+RUN pnpm --filter @boomerang-io/task-cicd deploy --prod /out
+
+# ---- runtime ----
+FROM cgr.dev/chainguard/wolfi-base:latest
+
+# nodejs runs the command; git is for a Dockerfile that ADDs a git URL; RootlessKit and
+# newuidmap/newgidmap give the daemon its user namespace; runc is what BuildKit runs each build
+# step with, under the name it looks for. Wolfi's, not the copy in BuildKit's image, which is
+# built against an older golang.org/x/net with a critical advisory. `apk upgrade` first: the base tag can
+# lag the repository.
+RUN apk upgrade --no-cache \
+    && apk add --no-cache nodejs bash coreutils ca-certificates-bundle git \
+        rootlesskit just-newuidmap-newgidmap runc \
+    && ln -s /usr/bin/runc /usr/bin/buildkit-runc
+
+# buildkitd and buildctl, and the emulators that let one build produce
+# several platforms (a RUN for another architecture is run under them, with no setup on the node).
+COPY --from=buildkit /usr/bin/buildkitd /usr/bin/buildctl /usr/bin/
+COPY --from=buildkit /usr/bin/buildkit-qemu-* /usr/bin/
+
+WORKDIR /opt/boomerang
+COPY --from=deps /out ./
+
+# The dispatcher sets the container command to a bare name, so each command is on PATH.
+RUN for c in git-clone run-build scan copy-image build-image helm-upgrade kubectl-apply; do \
+      chmod +x /opt/boomerang/bin/$c.js && ln -s /opt/boomerang/bin/$c.js /usr/bin/$c; \
+    done
+
+# Non-root, 2000 as for the other task images. The subordinate ids are what the user namespace
+# maps the Dockerfile's own users onto (root in the build is 2000 here; its uid 1 is 100000, and
+# so on), and the runtime directory is where the daemon's socket goes.
+RUN addgroup -g 2000 flow \
+    && adduser -D -u 2000 -G flow -h /home/flow flow \
+    && echo "flow:100000:65536" > /etc/subuid \
+    && echo "flow:100000:65536" > /etc/subgid \
+    && mkdir -p /run/user/2000 /home/flow/.local/share/buildkit \
+    && chown -R 2000:2000 /run/user/2000 /home/flow
+# USER is how BuildKit knows it is a user's daemon and not the system's.
+ENV HOME=/home/flow \
+    USER=flow \
+    XDG_RUNTIME_DIR=/run/user/2000
+USER 2000
+
+CMD ["build-image"]

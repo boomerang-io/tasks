@@ -16,6 +16,7 @@ written against and names its command in `spec.command`.
 | `kubectl-apply.json` | `kubectl-apply` | `boomerangio/task-cicd` |
 | `run-build.json` | `run-build` | `boomerangio/task-cicd-build` |
 | `scan.json` | `scan` | `boomerangio/task-cicd-scan` |
+| `build-image.json` | `build-image` | `boomerangio/task-cicd-image` |
 | `maven-build.json`, `maven-test.json`, `gradle-build.json`, `gradle-test.json`, `node-build.json`, `node-test.json`, `python-build.json`, `python-test.json`, `go-build.json`, `go-test.json` | `run-build` | `boomerangio/task-cicd-build` |
 
 The ten build and test files are presets: `run-build` with the script param's default filled in,
@@ -31,4 +32,4 @@ this package.
 | Revision | Image tag | What it adds |
 | --- | --- | --- |
 | 1 | `1.0.0` | The first contract of the six command tasks |
-| 1 of each preset | `1.1.0` | The ten build and test presets. The six command tasks have no new revision |
+| 1 of `build-image` and of each preset | `1.1.0` | `build-image`, and the ten build and test presets. The six 1.0.0 tasks have no new revision |

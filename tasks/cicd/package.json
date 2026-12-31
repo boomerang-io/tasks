@@ -13,6 +13,7 @@
     "run-build": "./bin/run-build.js",
     "scan": "./bin/scan.js",
     "copy-image": "./bin/copy-image.js",
+    "build-image": "./bin/build-image.js",
     "helm-upgrade": "./bin/helm-upgrade.js",
     "kubectl-apply": "./bin/kubectl-apply.js"
   },

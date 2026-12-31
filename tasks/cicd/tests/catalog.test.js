@@ -11,7 +11,7 @@ const files = fs.readdirSync(path.join(ROOT, "catalog")).filter((name) => name.e
 import { PRESETS, definition } from "../catalog/presets/presets.mjs";
 
 /** The image each command is published in: the Dockerfile whose toolset it needs. */
-const IMAGES = { "run-build": "task-cicd-build", scan: "task-cicd-scan" };
+const IMAGES = { "run-build": "task-cicd-build", scan: "task-cicd-scan", "build-image": "task-cicd-image" };
 /** Every release of this package: a revision is pinned to the one it was written against. */
 const RELEASES = ["1.0.0", "1.1.0"];
 const load = (name) => JSON.parse(fs.readFileSync(path.join(ROOT, "catalog", `${name}.json`), "utf8"));

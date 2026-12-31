@@ -82,3 +82,16 @@ jobs:
     secrets:
       docker_username: ${{ secrets.DOCKERHUB_USERNAME }}
       docker_password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+  # The image for build-image: BuildKit, RootlessKit and the id-mapping helpers.
+  call-template-image:
+    needs: test
+    if: github.event_name != 'pull_request'
+    uses: ./.github/workflows/ci-template.yml
+    with:
+      service: 'task-cicd-image'
+      dockerfile_path: 'tasks/cicd/Dockerfile.image'
+      context_path: '.'
+    secrets:
+      docker_username: ${{ secrets.DOCKERHUB_USERNAME }}
+      docker_password: ${{ secrets.DOCKERHUB_TOKEN }}

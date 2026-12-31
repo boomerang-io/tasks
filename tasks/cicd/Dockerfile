@@ -40,7 +40,7 @@ COPY --from=deps /out ./
 
 # The dispatcher sets the container command to a bare name, so each command is on PATH. wolfi-base
 # ships no /usr/local/bin, hence /usr/bin; node resolves the link, so node_modules is still found.
-RUN for c in git-clone run-build scan copy-image helm-upgrade kubectl-apply; do \
+RUN for c in git-clone run-build scan copy-image build-image helm-upgrade kubectl-apply; do \
       chmod +x /opt/boomerang/bin/$c.js && ln -s /opt/boomerang/bin/$c.js /usr/bin/$c; \
     done
 
