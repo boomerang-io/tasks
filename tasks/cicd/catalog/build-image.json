@@ -284,7 +284,7 @@
     },
     {
       "displayName": "Build Container Image",
-      "description": "Build a container image from a Dockerfile with BuildKit and push it, with no Docker daemon and no privileged pod. One build can produce several platforms. By default a rootless BuildKit daemon is started in the task's pod, which needs a cluster that lets the pod create a user namespace; where it does not, name a BuildKit daemon the operator runs.",
+      "description": "Build a container image from a Dockerfile with BuildKit and push it, with no Docker daemon and no privileged pod. One build can produce several platforms. A rootless BuildKit daemon is started in the task's pod for the one build, which needs the pod to be allowed to create a user namespace (seccomp off for this task). Optionally, an operator's own BuildKit daemon can be named instead.",
       "category": "CI/CD",
       "icon": "Upload",
       "version": 2,
@@ -503,7 +503,7 @@
             "name": "buildkitHost",
             "defaultValue": "",
             "required": false,
-            "helpertext": "The address of a BuildKit daemon the operator runs, such as tcp://buildkitd.build.svc:1234. Blank starts a rootless one in this pod, which the cluster must allow"
+            "helpertext": "Optional. Blank, the normal mode, builds with a rootless BuildKit daemon in this pod. Set to the address of a BuildKit daemon the operator already runs, such as tcp://buildkitd.build.svc:1234, to build there instead"
           },
           {
             "description": "",
