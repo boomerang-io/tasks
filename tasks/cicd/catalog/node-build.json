@@ -16,7 +16,7 @@
   "revisions": [
     {
       "displayName": "Node.js Build",
-      "description": "Install a Node.js project's dependencies from its lockfile with the package manager that wrote it (pnpm, yarn 1 or npm) and run its build script, when it has one. This is Run Build with the script filled in: every other setting, and every result, is Run Build's.",
+      "description": "Install a Node.js project's dependencies from its lockfile with the package manager that wrote it (pnpm, yarn 1 or npm) and run its build script, when it has one. This is Run Build with a script of its own: every other setting, and every result, is Run Build's.",
       "category": "CI/CD",
       "icon": "Terminal",
       "version": 1,
@@ -35,9 +35,9 @@
             "placeholder": "",
             "readOnly": false,
             "name": "script",
-            "defaultValue": "# Install from the lockfile, with the package manager that wrote it.\nif [ -f pnpm-lock.yaml ]; then pm=pnpm; pnpm install --frozen-lockfile\nelif [ -f yarn.lock ]; then pm=yarn; yarn install --frozen-lockfile\nelif [ -f package-lock.json ]; then pm=npm; npm ci\nelse pm=npm; npm install\nfi\nif [ \"$pm\" = yarn ]; then if node -e 'process.exit(require(\"./package.json\").scripts?.[\"build\"] ? 0 : 1)'; then yarn run build; fi; else $pm run --if-present build; fi",
-            "required": true,
-            "helpertext": "The commands to run. The default is this task's own; change it for a project that builds another way"
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "Blank runs this task's own script, which the log prints. A value here is run in its place, for a project that builds another way"
           },
           {
             "description": "",
@@ -119,7 +119,7 @@
         ],
         "arguments": [],
         "command": [
-          "run-build"
+          "node-build"
         ],
         "envs": null,
         "image": "boomerangio/task-cicd-build:1.1.0",

@@ -110,7 +110,9 @@ export async function run() {
       }
       addAuth(authKey(`${host}/x`), username, password);
     });
-  const env = { ...process.env, DOCKER_CONFIG: writeDockerConfig(auths) };
+  // The builder's programs are given the registry config and nothing of the task's params: what
+  // they need of those is in their arguments and in private files.
+  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("PARAM_") && name !== "RESULTS_PATH")), DOCKER_CONFIG: writeDockerConfig(auths) };
 
   const insecure = tlsVerify ? "" : ",registry.insecure=true";
   const metadataFile = path.join(scratchDir(), "metadata.json");
@@ -151,12 +153,16 @@ export async function run() {
     args.push("--output", `type=image,"name=${names.join(",")}",push=true${insecure}`);
   }
 
-  const builder = isSet(input.buildkitHost) ? remoteBuilder(String(input.buildkitHost).trim()) : await startBuilder(env);
+  const tls = ["caCertificate", "clientCertificate", "clientKey"].filter((name) => isSet(input[name]));
+  if (tls.length && !isSet(input.buildkitHost)) {
+    throw new TaskError("INVALID_PARAM", `${tls[0]} is for a BuildKit daemon named in buildkitHost`);
+  }
+  const builder = isSet(input.buildkitHost) ? remoteBuilder(String(input.buildkitHost).trim(), input) : await startBuilder(env);
   let out;
   const started = Date.now();
   try {
     log.sys(`Building ${dockerfile} with context ${context}${platforms.length ? ` for ${platforms.join(", ")}` : ""}${push ? `, pushing ${names.join(", ")}` : ", not pushing"}`);
-    out = await exec("buildctl", ["--addr", builder.addr, ...args], { env, secrets, timeoutMs: timeoutSeconds * 1000 });
+    out = await exec("buildctl", ["--addr", builder.addr, ...builder.flags, ...args], { env, secrets, timeoutMs: timeoutSeconds * 1000 });
   } finally {
     await builder.stop();
   }
@@ -186,13 +192,36 @@ export async function run() {
   log.good(push ? `Built and pushed ${names.join(", ")} (${digest})` : "Built; nothing was pushed");
 }
 
-/** A BuildKit daemon somewhere else: this pod is its client and nothing more. */
-function remoteBuilder(addr) {
-  if (!/^(tcp|unix|kube-pod|docker-container|podman-container|ssh):\/\/[^\s]+$/.test(addr)) {
-    throw new TaskError("INVALID_PARAM", "buildkitHost is the address of a BuildKit daemon, such as tcp://buildkitd.build.svc:1234");
+/**
+ * A BuildKit daemon somewhere else: this pod is its client and nothing more. Over tcp:// the
+ * daemon should ask for a client certificate, or anything that can reach it can run a build on
+ * it; the certificate and key are private files, as a kubeconfig is for the deploy tasks.
+ */
+function remoteBuilder(addr, input) {
+  if (!/^(tcp|unix):\/\/[^\s]+$/.test(addr)) {
+    throw new TaskError("INVALID_PARAM", "buildkitHost is the address of a BuildKit daemon: tcp://host:port, such as tcp://buildkitd.build.svc:1234, or unix:///path/to/socket");
   }
-  log.sys(`Using the BuildKit daemon at ${addr}`);
-  return { addr, stop: async () => {} };
+  const hasCert = isSet(input.clientCertificate);
+  const hasKey = isSet(input.clientKey);
+  if (hasCert !== hasKey) {
+    throw new TaskError("MISSING_PARAM", "clientCertificate and clientKey are given together");
+  }
+  const flags = [];
+  const pem = (name, flag) => {
+    if (!isSet(input[name])) return;
+    if (!addr.startsWith("tcp://")) {
+      throw new TaskError("INVALID_PARAM", `${name} is for a tcp:// buildkitHost`);
+    }
+    flags.push(flag, secretFile(`buildkit-${name}.pem`, String(input[name]).trim() + "\n"));
+  };
+  pem("caCertificate", "--tlscacert");
+  pem("clientCertificate", "--tlscert");
+  pem("clientKey", "--tlskey");
+  log.sys(`Using the BuildKit daemon at ${addr}${hasCert ? " with a client certificate" : flags.length ? " over TLS" : ""}`);
+  if (addr.startsWith("tcp://") && !flags.length) {
+    log.warn("The connection to the BuildKit daemon is not encrypted or authenticated: give caCertificate, clientCertificate and clientKey for a daemon that requires them");
+  }
+  return { addr, flags, stop: async () => {} };
 }
 
 /**
@@ -211,7 +240,9 @@ async function startBuilder(env) {
   // The daemon's layers and cache, on the pod's own disk and gone with it.
   const dataRoot = path.join(process.env.HOME || scratchDir(), ".local", "share", "buildkit");
   // --oci-worker-no-process-sandbox: Kubernetes cannot give the pod an unmasked /proc, so build
-  // steps share the daemon's PID namespace. They are this run's own Dockerfile and nothing else.
+  // steps share this pod's PID namespace. A step can list the pod's processes and their
+  // arguments and can signal them; it cannot read their environment or files, because they are
+  // outside its user namespace. Hence no secret is ever an argument, here or to the daemon.
   const [command, args] = rootless
     ? ["rootlesskit", ["buildkitd", "--rootless", `--root=${dataRoot}`, "--oci-worker-no-process-sandbox", `--addr=${addr}`]]
     : ["buildkitd", [`--addr=${addr}`]];
@@ -248,7 +279,7 @@ async function startBuilder(env) {
   const deadline = Date.now() + waitMs;
   while (Date.now() < deadline && !exited) {
     const probe = await exec("buildctl", ["--addr", addr, "debug", "workers"], { env, echo: false });
-    if (probe.code === 0) return { addr, stop };
+    if (probe.code === 0) return { addr, flags: [], stop };
     await sleep(Number(process.env.BUILDER_POLL_MS ?? 300));
   }
   const died = exited;

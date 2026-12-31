@@ -11,7 +11,7 @@ contract, and each stands on its own: a workflow uses the ones it needs.
 | Run Build | `run-build` | `boomerangio/task-cicd-build` | The repository's own build, test or package commands, on an image with the toolchains |
 | Scan Dependencies | `scan` | `boomerangio/task-cicd-scan` | A CycloneDX SBOM, then known vulnerabilities, end-of-life components and malicious packages, offline |
 | Build Container Image | `build-image` | `boomerangio/task-cicd-image` | An image built from a Dockerfile with BuildKit and pushed, with no Docker daemon and no privileged pod |
-| Maven, Gradle, Node.js, Python and Go Build and Test | `run-build` | `boomerangio/task-cicd-build` | Ten tasks that are Run Build with the script filled in: see [below](#build-and-test-tasks-per-language) |
+| Maven, Gradle, Node.js, Python and Go Build and Test | `maven-build`, `maven-test`, ... | `boomerangio/task-cicd-build` | Ten tasks that are Run Build with a script of their own: see [below](#build-and-test-tasks-per-language) |
 | Copy Container Image | `copy-image` | `boomerangio/task-cicd` | An image copied between registries with crane |
 | Helm Upgrade | `helm-upgrade` | `boomerangio/task-cicd` | A Helm release installed or upgraded |
 | Kubectl Apply | `kubectl-apply` | `boomerangio/task-cicd` | Manifests applied to a cluster |
@@ -32,8 +32,7 @@ The tasks share nothing but the run workspace. `git-clone` writes the checkout t
 there by default, so a workflow that keeps the defaults has nothing to wire but the URL. Every image
 runs as user 2000, so what one task writes the next can change.
 
-All four images hold every command; a revision's `spec.image` picks the image with the tools its
-command needs. They are built from one tag, `task-cicd@<version>`.
+A revision's `spec.image` picks the image with the tools its command needs. They are built from one tag, `task-cicd@<version>`.
 
 ## The contract
 
@@ -113,10 +112,11 @@ agent runs while it works and the build the pipeline runs afterwards meet the sa
 ## Build and test tasks per language
 
 `run-build` takes any script. For the common cases nobody should have to write one, so the
-catalogue also has ten tasks that are `run-build` with the script already filled in. They are
-definitions only: the command is `run-build`, the image is `task-cicd-build`, and every other
-param and every result is `run-build`'s. The script is the param's default, shown in the editor,
-so a project that builds another way changes it there.
+catalogue also has ten tasks that are `run-build` with a script of their own. Each is a command
+of its own name in `task-cicd-build` (`maven-build` and so on) that runs `run-build`'s code with
+the script the image holds for it. Every param and every result is `run-build`'s, except that
+`script` is optional: blank runs the task's own script, which the log prints, and a value is run
+in its place.
 
 | Task | Name | What its script does |
 | --- | --- | --- |
@@ -126,20 +126,20 @@ so a project that builds another way changes it there.
 | Gradle Test | `gradle-test` | `gradle check` |
 | Node.js Build | `node-build` | installs from the lockfile with the package manager that wrote it (pnpm, yarn 1, npm), then the `build` script if there is one |
 | Node.js Test | `node-test` | the same install, then the `lint` script if there is one, then `test` |
-| Python Build | `python-build` | a virtual environment in the checkout, `requirements.txt`, then `python -m build` when the project is installable |
+| Python Build | `python-build` | a virtual environment outside the checkout, `requirements.txt`, then `python -m build` when the project is installable |
 | Python Test | `python-test` | the same environment, `requirements-dev.txt`, the project itself, then `pytest` |
 | Go Build | `go-build` | `go build ./...` |
 | Go Test | `go-test` | `go vet ./...` and `go test ./...` |
 
-They are generated: `node catalog/presets/presets.mjs` writes each file from `run-build`'s newest
-revision, and the tests fail when a file and the generator disagree. A new preset is an entry
-there. Each script has been run in the image against a small project of its kind.
-
-Flow fills in a param's default only when the workflow node does not carry that param. A node
-saved with `script` set to an empty string overrides the default with nothing, and the task then
-fails with `MISSING_PARAM` instead of running an empty script. The default also belongs to the
-revision a node is pinned to: a later revision's changed script reaches a node when it is moved
-to that revision.
+The scripts are in [`lib/presets.js`](./lib/presets.js), so the one a revision runs is the one in
+the image it pins. They are not a default in the catalogue definition, because a default is the
+platform's to apply and each way a task reaches Flow treats one differently: the seed keeps it, an
+import over the API reads another key, and the editor shows an empty box, which then saves as an
+empty value and overrides it. A command that knows its own script runs it in all three cases,
+including a node saved with `script` empty. The definitions themselves are generated
+(`node catalog/presets/presets.mjs`) from `run-build`'s newest revision, and the tests fail when
+a file and the generator disagree. Each script has been run in the image against a small project
+of its kind.
 
 Two limits. A private package repository is the project's to configure: put the credential in
 `secretEnv` and have the project's own `settings.xml`, `.npmrc` or `pip.conf` read it from the
@@ -229,6 +229,8 @@ what `copy-image` and a deploy should be given. Every tag is the one manifest.
   architecture runs under the emulators in the image, with nothing to set up on the node. It is
   slow for a heavy build; a Dockerfile that cross-compiles avoids the emulation.
 - **`push: false`** builds and discards: a check that the Dockerfile builds, on a pull request.
+- **`tlsVerify: false`** reaches the push and the cache only. A base image on a registry with no
+  TLS or a self-signed certificate is not covered: the in-pod daemon has no setting for it here.
 - **`cache`** reads and writes the layer cache at a registry reference. Without it every build
   starts cold, since the builder's disk is the pod's and goes with it.
 
@@ -256,15 +258,37 @@ whose kubelet does not default seccomp to `RuntimeDefault` and whose nodes have 
 profile in the way. Where either applies the task cannot ask for an exception (Flow has no such
 setting per task), and it fails at once with `BUILDER_UNAVAILABLE` and says so. The right column
 always works: a `buildkitd` Deployment and Service the operator runs, reached over the cluster
-network. Use mutual TLS or a network policy on that Service; a daemon that accepts builds from
-anyone on the network runs anyone's Dockerfile.
+network at a `tcp://` address. Have that daemon require a client certificate and give the task
+`caCertificate`, `clientCertificate` and `clientKey`; a daemon that accepts builds from anyone on
+the network runs anyone's Dockerfile, and the task warns when it connects without them.
+
+### What a Dockerfile can reach
+
+A Dockerfile is code, and a pull request's Dockerfile, or a base image's `ONBUILD`, is someone
+else's code running next to push credentials. In the pod, build steps share the pod's process
+namespace (Kubernetes cannot give them their own), so this was tested with a Dockerfile written
+to steal them:
+
+- it **can** list the pod's processes and read their command lines, which is why no credential
+  or secret is ever an argument, to the client or to the daemon;
+- it **can** signal those processes, so a hostile Dockerfile can stop its own build;
+- it **cannot** read their environment (`/proc/<pid>/environ`) or their files
+  (`/proc/<pid>/root`): the kernel refuses, because the task and the daemon are outside the
+  build's user namespace. The registry config and the secret files are also mode 600 in a
+  directory only the task's user can enter, and the builder's processes are started without the
+  task's `PARAM_` variables.
+
+That is one kernel boundary, tested in a container and not on every runtime. For Dockerfiles you
+do not trust, use `buildkitHost`: the build then runs in another pod altogether, and only what
+the Dockerfile is given as a build secret is within its reach.
 
 What has been run for real, in containers and not on a cluster: as user 2000 and unprivileged,
 with seccomp off the in-pod builder builds, pushes (anonymous and with a password), tags, caches
 and builds two platforms; with the runtime's default seccomp profile, or with privilege escalation
 off, it is refused as described; and with `buildkitHost` it builds from a container with the
-default profile, privilege escalation off and every capability dropped. AppArmor and a real
-Kubernetes pod have not been tried.
+default profile, privilege escalation off and every capability dropped. Not tried: AppArmor, a
+real Kubernetes pod, and a daemon that requires a client certificate (the certificate params are
+covered by the unit tests only).
 
 ## copy-image, helm-upgrade, kubectl-apply
 
@@ -314,7 +338,7 @@ The two deploy tasks take the cluster the same way: `kubeconfig` as text, or `se
 | `deploy kubernetes` (`kubernetes.sh`) | `kubectl-apply` | One apply for all files; manifests are no longer printed (they include Secrets); rollouts can be waited for |
 | `build container` (`package-container.sh` with img, `package-container-kaniko.sh`) | `build-image` | BuildKit in place of img and kaniko, rootless and unprivileged. The registry password is in a private config (the kaniko script printed it); build secrets are not build arguments; several platforms in one build; the digest is a result |
 | - | `scan` | New: the worker's WhiteSource step needed that product; this needs nothing but the image |
-| `compile-java.sh`, `compile-node.sh`, `compile-python.sh`, `unit-java.sh`, `unit-node.sh` | `maven-build`, `maven-test`, `gradle-build`, `gradle-test`, `node-build`, `node-test`, `python-build`, `python-test`, `go-build`, `go-test` | Definitions over `run-build` with the script filled in. Gradle and Go are new (the worker's Gradle branches exited 1). The language version is the image's, not a param that picked among installed JDKs or ran nvm |
+| `compile-java.sh`, `compile-node.sh`, `compile-python.sh`, `unit-java.sh`, `unit-node.sh` | `maven-build`, `maven-test`, `gradle-build`, `gradle-test`, `node-build`, `node-test`, `python-build`, `python-test`, `go-build`, `go-test` | `run-build` under ten more command names, each with its own script in the image. Gradle and Go are new (the worker's Gradle branches exited 1). The language version is the image's, not a param that picked among installed JDKs or ran nvm |
 | `static-java.sh`, `static-node.sh`, `static-python.sh`, `static-docker.sh`, `sonarqube.sh` | not carried over | All five were one thing: a SonarQube analysis against a server the operator runs, with the scanner downloaded at run time. `scan` does not replace it (it reads dependencies, not source). A Maven or Gradle project can run its Sonar plugin from `run-build` today |
 | `lint-helm.sh`, `package-helm.sh` | not carried over yet | `helm lint` and chart packaging; Helm is in `task-cicd`, so these are a small command there when wanted |
 | `selenium-*.sh`, `whitesource.sh` | not carried over | Needed a Sauce Labs account and a WhiteSource licence |

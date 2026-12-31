@@ -17,17 +17,12 @@ const RELEASES = ["1.0.0", "1.1.0"];
 const load = (name) => JSON.parse(fs.readFileSync(path.join(ROOT, "catalog", `${name}.json`), "utf8"));
 const presetNames = PRESETS.map((preset) => preset.name);
 
-test("every command has a definition of its own name, and every definition runs a command", () => {
-  const names = files.map((name) => name.replace(".json", ""));
+test("every command has a definition of its own name, and every definition a command", () => {
   assert.equal(RELEASES.at(-1), pkg.version, "RELEASES ends with this package's version");
-  for (const command of Object.keys(pkg.bin)) {
-    assert.ok(names.includes(command), `command '${command}' has a definition`);
-  }
-  // A definition is either a command's own or a preset over one: nothing else is in the catalogue.
-  assert.deepEqual(names.filter((name) => !pkg.bin[name]).sort(), [...presetNames].sort());
-  for (const name of names) {
-    const [command] = load(name).revisions.at(-1).spec.command;
-    assert.ok(pkg.bin[command], `'${name}' runs '${command}', which is a command of this package`);
+  assert.deepEqual(files.map((name) => name.replace(".json", "")).sort(), Object.keys(pkg.bin).sort());
+  for (const name of Object.keys(pkg.bin)) {
+    assert.deepEqual(load(name).revisions.at(-1).spec.command, [name]);
+    assert.ok(fs.existsSync(path.join(ROOT, pkg.bin[name])), `${pkg.bin[name]} exists`);
   }
 });
 
@@ -35,7 +30,8 @@ for (const file of files) {
   const doc = JSON.parse(fs.readFileSync(path.join(ROOT, "catalog", file), "utf8"));
   const name = doc.task.name;
   const revision = doc.revisions.at(-1);
-  const [commandName] = revision.spec.command;
+  // A preset is its own command in the image, and run-build's code behind it.
+  const commandName = presetNames.includes(name) ? "run-build" : revision.spec.command[0];
   const source = ["commands", "lib"].flatMap((dir) => fs.readdirSync(path.join(ROOT, dir)).map((f) => fs.readFileSync(path.join(ROOT, dir, f), "utf8")));
   const command = fs.readFileSync(path.join(ROOT, "commands", `${commandName}.js`), "utf8");
 
@@ -67,7 +63,7 @@ for (const file of files) {
   });
 }
 
-test("each build and test preset is run-build with a script, and matches its generator", () => {
+test("each build and test preset is run-build under its own command, and matches its generator", () => {
   const runBuild = load("run-build");
   const base = runBuild.revisions.at(-1).spec;
   assert.equal(new Set(PRESETS.map((preset) => preset.displayName)).size, PRESETS.length, "no two presets share a display name");
@@ -76,21 +72,23 @@ test("each build and test preset is run-build with a script, and matches its gen
     // The file is what `node catalog/presets/presets.mjs` writes: a preset is changed there.
     assert.deepEqual(doc, definition(preset, runBuild), `${preset.name}.json is out of step with presets.mjs`);
     const spec = doc.revisions.at(-1).spec;
-    assert.deepEqual(spec.command, ["run-build"]);
+    assert.deepEqual(spec.command, [preset.name]);
+    assert.match(fs.readFileSync(path.join(ROOT, "bin", `${preset.name}.js`), "utf8"), new RegExp(`run\\(\\{ preset: "${preset.name}" \\}\\)`));
     assert.deepEqual(spec.results, base.results);
-    assert.deepEqual(spec.params.map((param) => param.name), base.params.map((param) => param.name));
+    // The script is in the image, not a default the platform has to apply: the param is blank
+    // and optional, and every other param is run-build's own, untouched.
     const script = spec.params.find((param) => param.name === "script");
-    assert.ok(script.required && script.defaultValue.trim(), `${preset.name} has a script by default`);
-    // Every other param is run-build's own, untouched.
+    assert.equal(script.required, false);
+    assert.equal(script.defaultValue, "");
     assert.deepEqual(spec.params.filter((param) => param.name !== "script"), base.params.filter((param) => param.name !== "script"));
   }
 });
 
 test("each preset's script is valid for the shell that runs it", async () => {
   const { spawnSync } = await import("node:child_process");
+  const { presetScript } = await import("../lib/presets.js");
   for (const preset of PRESETS) {
-    const script = load(preset.name).revisions.at(-1).spec.params.find((param) => param.name === "script").defaultValue;
-    const check = spawnSync("bash", ["-n"], { input: script, encoding: "utf8" });
+    const check = spawnSync("bash", ["-n"], { input: presetScript(preset.name), encoding: "utf8" });
     assert.equal(check.status, 0, `${preset.name}: ${check.stderr}`);
   }
 });

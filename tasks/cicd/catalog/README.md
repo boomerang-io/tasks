@@ -17,12 +17,22 @@ written against and names its command in `spec.command`.
 | `run-build.json` | `run-build` | `boomerangio/task-cicd-build` |
 | `scan.json` | `scan` | `boomerangio/task-cicd-scan` |
 | `build-image.json` | `build-image` | `boomerangio/task-cicd-image` |
-| `maven-build.json`, `maven-test.json`, `gradle-build.json`, `gradle-test.json`, `node-build.json`, `node-test.json`, `python-build.json`, `python-test.json`, `go-build.json`, `go-test.json` | `run-build` | `boomerangio/task-cicd-build` |
+| `maven-build.json`, `maven-test.json`, `gradle-build.json`, `gradle-test.json`, `node-build.json`, `node-test.json`, `python-build.json`, `python-test.json`, `go-build.json`, `go-test.json` | the same name as the file | `boomerangio/task-cicd-build` |
 
-The ten build and test files are presets: `run-build` with the script param's default filled in,
-the way `ai-coding-agent` is a definition over the `agent` command. They are written by
-[`presets/presets.mjs`](./presets/presets.mjs) from `run-build`'s newest revision and are not
+The ten build and test files are presets: `run-build` under a command name of their own, which
+runs the script the image holds for that name when the `script` param is blank. They are written
+by [`presets/presets.mjs`](./presets/presets.mjs) from `run-build`'s newest revision and are not
 edited by hand.
+
+## Importing these over Flow's API
+
+The files are in the shape of Flow's seed, where a param's default is `defaultValue`. Flow's REST
+API reads the default from the key `default` and ignores keys it does not know, so a task created
+from one of these files with `POST` or `PUT` keeps every param but silently loses every default
+(`push: true`, `tlsVerify: true`, `depth: 1` and the like). Whatever imports them over the API
+sends each `defaultValue` as `default`. No task here depends on a default to work: each command
+applies the same default itself when a param is blank. The defaults matter for what the editor
+and the API report.
 
 A revision is never edited once Flow has seeded it: a change to the contract is a new revision
 pinned to the image tag that serves it. `tests/catalog.test.js` fails when a definition names a

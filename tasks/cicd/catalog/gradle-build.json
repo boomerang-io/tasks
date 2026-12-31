@@ -16,7 +16,7 @@
   "revisions": [
     {
       "displayName": "Gradle Build",
-      "description": "Compile and assemble a Gradle project without running its tests (gradle assemble), with the project's Gradle wrapper when it has one. This is Run Build with the script filled in: every other setting, and every result, is Run Build's.",
+      "description": "Compile and assemble a Gradle project without running its tests (gradle assemble), with the project's Gradle wrapper when it has one. This is Run Build with a script of its own: every other setting, and every result, is Run Build's.",
       "category": "CI/CD",
       "icon": "Terminal",
       "version": 1,
@@ -35,9 +35,9 @@
             "placeholder": "",
             "readOnly": false,
             "name": "script",
-            "defaultValue": "# The project's own Gradle wrapper when it has one, else the image's Gradle.\nif [ -x ./gradlew ]; then gradle=./gradlew; else gradle=gradle; fi\n$gradle --no-daemon --console=plain assemble",
-            "required": true,
-            "helpertext": "The commands to run. The default is this task's own; change it for a project that builds another way"
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "Blank runs this task's own script, which the log prints. A value here is run in its place, for a project that builds another way"
           },
           {
             "description": "",
@@ -119,7 +119,7 @@
         ],
         "arguments": [],
         "command": [
-          "run-build"
+          "gradle-build"
         ],
         "envs": null,
         "image": "boomerangio/task-cicd-build:1.1.0",

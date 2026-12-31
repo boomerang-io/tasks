@@ -12,6 +12,8 @@ const DIGEST = `sha256:${"cd".repeat(32)}`;
  */
 const BUILDCTL = `if [ "$3" = debug ]; then exit \${FAKE_PROBE:-0}; fi
 echo "ARGS $@" >> "$FAKE_LOG"
+echo "ENV $(env | grep -c '^PARAM_')" >> "$FAKE_LOG"
+if [ -n "$FAKE_TLS" ]; then for f in "$4" "$6" "$8"; do echo "TLS $(cat "$f") $(stat -c '%a' "$f" 2>/dev/null || stat -f '%Lp' "$f")" >> "$FAKE_LOG"; done; fi
 mode() { stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1"; }
 echo "CONFIG $(cat "$DOCKER_CONFIG/config.json") $(mode "$DOCKER_CONFIG/config.json")" >> "$FAKE_LOG"
 prev=
@@ -23,7 +25,7 @@ done
 echo "#1 pushing with \${FAKE_ECHO:-nothing}" >&2
 exit \${FAKE_EXIT:-0}`;
 /** A stand-in RootlessKit: records that the daemon was asked for, then stays up as one would. */
-const ROOTLESSKIT = `echo "DAEMON $@ USER=$USER" >> "$FAKE_LOG"
+const ROOTLESSKIT = `echo "DAEMON $@ USER=$USER PARAMS=$(env | grep -c '^PARAM_')" >> "$FAKE_LOG"
 if [ -n "$FAKE_DAEMON_FAIL" ]; then echo "[rootlesskit:parent] error: failed to start the child: fork/exec /proc/self/exe: operation not permitted" >&2; exit 1; fi
 exec sleep 30`;
 
@@ -89,7 +91,7 @@ test("build-image builds and pushes every tag as one image, and reports the dige
   }
   // With no buildkitHost a rootless daemon is started for the build, and told who it runs as.
   const [daemon] = lines(log, "DAEMON");
-  assert.match(daemon, /^DAEMON buildkitd --rootless --root=\S+ --oci-worker-no-process-sandbox --addr=unix:\/\/\S+buildkitd\.sock USER=\S+$/);
+  assert.match(daemon, /^DAEMON buildkitd --rootless --root=\S+ --oci-worker-no-process-sandbox --addr=unix:\/\/\S+buildkitd\.sock USER=\S+ PARAMS=0$/);
   assert.equal(flag(log, "--addr")[0], /--addr=(\S+)/.exec(daemon)[1]);
 });
 
@@ -136,8 +138,41 @@ test("with buildkitHost the pod is only a client: no daemon is started in it", a
   assert.deepEqual(lines(log, "DAEMON"), []);
   assert.equal(flag(log, "--addr")[0], "tcp://buildkitd.build.svc:1234");
   assert.match(lines(log, "ARGS")[0], /push=true,registry\.insecure=true$/);
-  const bad = await runTask("build-image", { image: "a/b:1", buildkitHost: "--help" }, options);
-  assert.match(bad.stderr, /INVALID_PARAM - buildkitHost/);
+  assert.match(out.stdout, /not encrypted or authenticated/);
+  // Only addresses this image can dial: nothing that would start ssh, kubectl or docker.
+  for (const buildkitHost of ["--help", "ssh://user@host", "kube-pod://buildkitd", "docker-container://b"]) {
+    const bad = await runTask("build-image", { image: "a/b:1", buildkitHost }, options);
+    assert.match(bad.stderr, /INVALID_PARAM - buildkitHost/);
+  }
+});
+
+test("a daemon that requires a client certificate is given one from private files", async () => {
+  const { log, options } = setup();
+  const tls = { caCertificate: "-----CA-----", clientCertificate: "-----CERT-----", clientKey: "-----KEY-s3cr3t-----" };
+  const out = await runTask("build-image", { image: "registry.example.com/team/app:1", buildkitHost: "tcp://buildkitd.build.svc:1234", ...tls }, { ...options, env: { ...options.env, FAKE_TLS: "1" } });
+  assert.equal(out.code, 0, out.stderr);
+  const recorded = lines(log, "ARGS")[0];
+  assert.match(recorded, /^ARGS --addr tcp:\/\/buildkitd\.build\.svc:1234 --tlscacert \S+caCertificate\.pem --tlscert \S+clientCertificate\.pem --tlskey \S+clientKey\.pem build /);
+  assert.ok(!recorded.includes("s3cr3t"));
+  assert.deepEqual(lines(log, "TLS"), ["TLS -----CA----- 600", "TLS -----CERT----- 600", "TLS -----KEY-s3cr3t----- 600"]);
+  assert.doesNotMatch(out.stdout, /not encrypted/);
+  for (const [params, reason] of [
+    [{ clientCertificate: "c" }, /MISSING_PARAM - clientCertificate and clientKey/],
+    [{ buildkitHost: "unix:///run/buildkit.sock", caCertificate: "c" }, /INVALID_PARAM - caCertificate is for a tcp/],
+  ]) {
+    const bad = await runTask("build-image", { image: "a/b:1", buildkitHost: "tcp://b:1", ...params }, options);
+    assert.match(bad.stderr, reason);
+  }
+  const inPod = await runTask("build-image", { image: "a/b:1", clientKey: "k" }, options);
+  assert.match(inPod.stderr, /INVALID_PARAM - clientKey is for a BuildKit daemon named in buildkitHost/);
+});
+
+test("the builder's programs are not given the task's params in their environment", async () => {
+  const { log, options } = setup();
+  const out = await runTask("build-image", { image: "a/b:1", username: "u", password: "pa55word-x" }, options);
+  assert.equal(out.code, 0, out.stderr);
+  assert.deepEqual(lines(log, "ENV"), ["ENV 0"]);
+  assert.match(lines(log, "DAEMON")[0], / PARAMS=0$/);
 });
 
 test("push off builds and discards, and needs no image", async () => {

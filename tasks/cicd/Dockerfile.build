@@ -50,10 +50,12 @@ ENV JAVA_HOME=/usr/lib/jvm/default-jvm \
 WORKDIR /opt/boomerang
 COPY --from=deps /out ./
 
-# The dispatcher sets the container command to a bare name, so each command is on PATH. wolfi-base
-# ships no /usr/local/bin, hence /usr/bin; node resolves the link, so node_modules is still found.
-RUN for c in git-clone run-build scan copy-image build-image helm-upgrade kubectl-apply; do \
-      chmod +x /opt/boomerang/bin/$c.js && ln -s /opt/boomerang/bin/$c.js /usr/bin/$c; \
+# The dispatcher sets the container command to a bare name, so each command is on PATH: run-build,
+# the build and test presets that are run-build with a script of their own, and the rest of the
+# package. wolfi-base ships no /usr/local/bin, hence /usr/bin; node resolves the link, so
+# node_modules is still found.
+RUN for f in /opt/boomerang/bin/*.js; do \
+      chmod +x "$f" && ln -s "$f" "/usr/bin/$(basename "$f" .js)"; \
     done
 
 USER 2000

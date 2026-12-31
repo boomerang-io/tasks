@@ -16,7 +16,7 @@
   "revisions": [
     {
       "displayName": "Maven Test",
-      "description": "Run a Maven project's tests and checks (mvn verify), with the project's Maven wrapper when it has one. Surefire's reports are left in target/surefire-reports. This is Run Build with the script filled in: every other setting, and every result, is Run Build's.",
+      "description": "Run a Maven project's tests and checks (mvn verify), with the project's Maven wrapper when it has one. Surefire's reports are left in target/surefire-reports. This is Run Build with a script of its own: every other setting, and every result, is Run Build's.",
       "category": "CI/CD",
       "icon": "Terminal",
       "version": 1,
@@ -35,9 +35,9 @@
             "placeholder": "",
             "readOnly": false,
             "name": "script",
-            "defaultValue": "# The project's own Maven wrapper when it has one, else the image's Maven.\nif [ -x ./mvnw ]; then mvn=./mvnw; else mvn=mvn; fi\n$mvn --batch-mode --no-transfer-progress verify",
-            "required": true,
-            "helpertext": "The commands to run. The default is this task's own; change it for a project that builds another way"
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "Blank runs this task's own script, which the log prints. A value here is run in its place, for a project that builds another way"
           },
           {
             "description": "",
@@ -119,7 +119,7 @@
         ],
         "arguments": [],
         "command": [
-          "run-build"
+          "maven-test"
         ],
         "envs": null,
         "image": "boomerangio/task-cicd-build:1.1.0",

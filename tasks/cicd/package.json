@@ -15,7 +15,17 @@
     "copy-image": "./bin/copy-image.js",
     "build-image": "./bin/build-image.js",
     "helm-upgrade": "./bin/helm-upgrade.js",
-    "kubectl-apply": "./bin/kubectl-apply.js"
+    "kubectl-apply": "./bin/kubectl-apply.js",
+    "maven-build": "./bin/maven-build.js",
+    "maven-test": "./bin/maven-test.js",
+    "gradle-build": "./bin/gradle-build.js",
+    "gradle-test": "./bin/gradle-test.js",
+    "node-build": "./bin/node-build.js",
+    "node-test": "./bin/node-test.js",
+    "python-build": "./bin/python-build.js",
+    "python-test": "./bin/python-test.js",
+    "go-build": "./bin/go-build.js",
+    "go-test": "./bin/go-test.js"
   },
   "dependencies": {
     "@boomerang-io/task-core": "workspace:*"

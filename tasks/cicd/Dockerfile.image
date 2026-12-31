@@ -14,7 +14,8 @@
 # and the id-mapping helpers are Wolfi's.
 
 # ---- buildkit: the project's release image, for its binaries only ----
-FROM moby/buildkit:v0.35.2-rootless AS buildkit
+# Tag and digest: the tag says which release, the digest is what is actually copied from.
+FROM moby/buildkit:v0.35.2-rootless@sha256:0d706fe3ed5604c894881c3c2b15a15f786f90520c3e40d3954b93c03db52585 AS buildkit
 
 # ---- deps: resolve this task's workspace dependencies with pnpm (as tasks/ai/Dockerfile does) ----
 FROM alpine:3.24 AS deps
@@ -53,10 +54,9 @@ COPY --from=buildkit /usr/bin/buildkit-qemu-* /usr/bin/
 WORKDIR /opt/boomerang
 COPY --from=deps /out ./
 
-# The dispatcher sets the container command to a bare name, so each command is on PATH.
-RUN for c in git-clone run-build scan copy-image build-image helm-upgrade kubectl-apply; do \
-      chmod +x /opt/boomerang/bin/$c.js && ln -s /opt/boomerang/bin/$c.js /usr/bin/$c; \
-    done
+# Only build-image is put on PATH. The package's other commands are in /opt/boomerang, but the
+# ones that run a repository's own script have no place in the image with the capability binaries.
+RUN chmod +x /opt/boomerang/bin/build-image.js && ln -s /opt/boomerang/bin/build-image.js /usr/bin/build-image
 
 # Non-root, 2000 as for the other task images. The subordinate ids are what the user namespace
 # maps the Dockerfile's own users onto (root in the build is 2000 here; its uid 1 is 100000, and

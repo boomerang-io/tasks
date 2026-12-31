@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import { presetScript } from "../lib/presets.js";
 import {
   TaskError,
   asBoolean,
@@ -27,10 +28,13 @@ import {
  * With failOnError false the task succeeds whatever the script does and the `succeeded` result
  * says how it went, for a workflow that decides for itself what a failed build means.
  */
-export async function run() {
+export async function run({ preset } = {}) {
   const input = readParams();
 
-  const script = requireParam("script", input.script);
+  // A preset (maven-build and the like) has a script of its own, which a given one replaces. Blank
+  // counts as not given, however it got there: a node saved with an empty Script runs the preset.
+  const own = isSet(input.script) && String(input.script).trim() !== "";
+  const script = preset && !own ? presetScript(preset) : requireParam("script", input.script);
   const dir = workspacePath(isSet(input.path) ? input.path : "repository");
   const shell = isSet(input.shell) ? String(input.shell).trim() : "/bin/bash";
   const timeoutSeconds = asInteger("timeoutSeconds", input.timeoutSeconds, 1800, 1);
@@ -62,6 +66,9 @@ export async function run() {
   const scriptFile = secretFile("build.sh", script.endsWith("\n") ? script : `${script}\n`);
   const secrets = Object.values(asKeyValues("secretEnv", input.secretEnv));
 
+  if (preset) {
+    log.sys(own ? `Running the Script given in place of ${preset}'s own` : `Running ${preset}'s own script:\n${script}`);
+  }
   log.sys(`Running the script in ${dir} with ${shell} (limit ${timeoutSeconds}s)`);
   const started = Date.now();
   const out = await exec(shell, ["-e", scriptFile], {

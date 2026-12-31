@@ -206,6 +206,39 @@
           },
           {
             "description": "",
+            "label": "Daemon CA certificate",
+            "type": "textarea",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "caCertificate",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "PEM certificate authority that signed the BuildKit daemon's certificate"
+          },
+          {
+            "description": "",
+            "label": "Client certificate",
+            "type": "textarea",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "clientCertificate",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "PEM client certificate for a BuildKit daemon that requires one"
+          },
+          {
+            "description": "",
+            "label": "Client key",
+            "type": "password",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "clientKey",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "PEM private key of the client certificate"
+          },
+          {
+            "description": "",
             "label": "Timeout (seconds)",
             "type": "text",
             "placeholder": "",
