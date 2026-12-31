@@ -201,6 +201,46 @@ test("failOnMalicious fails the task on a malicious package, and when osv could 
   assert.equal(severityOnly.code, 0, severityOnly.stderr);
 });
 
+test("dependencies read as declared, and manifests not read at all, are named in the results", async () => {
+  const { workspace, env } = setup();
+  const repo = path.join(workspace, "repository");
+  // A workspace member under a root lockfile is covered; a package.json with none anywhere is not.
+  fs.mkdirSync(path.join(repo, "web", "packages", "ui"), { recursive: true });
+  fs.writeFileSync(path.join(repo, "web", "package.json"), "{}");
+  fs.writeFileSync(path.join(repo, "web", "pnpm-lock.yaml"), "");
+  fs.writeFileSync(path.join(repo, "web", "packages", "ui", "package.json"), "{}");
+  fs.mkdirSync(path.join(repo, "tools", "node_modules", "x"), { recursive: true });
+  fs.writeFileSync(path.join(repo, "tools", "package.json"), "{}");
+  fs.writeFileSync(path.join(repo, "tools", "node_modules", "x", "package.json"), "{}");
+  fs.writeFileSync(path.join(repo, "services", "api", "build.gradle.kts"), "");
+  const loc = (file, by) => [{ name: "syft:package:foundBy", value: by }, { name: "syft:location:0:path", value: file }];
+  const sbom = {
+    bomFormat: "CycloneDX",
+    components: [
+      { type: "library", name: "log4j-core", version: "2.14.1", purl: "pkg:maven/org.apache.logging.log4j/log4j-core@2.14.1", properties: loc("/java/pom.xml", "java-pom-cataloger") },
+      { type: "library", name: "requests", version: "2.19.0", purl: "pkg:pypi/requests@2.19.0", properties: loc("/py/requirements-dev.txt", "python-package-cataloger") },
+      { type: "library", name: "flask", version: "3.0.0", purl: "pkg:pypi/flask@3.0.0", properties: loc("/py2/poetry.lock", "python-package-cataloger") },
+      { type: "library", name: "lodash", version: "4.17.15", purl: "pkg:npm/lodash@4.17.15", properties: loc("/web/pnpm-lock.yaml", "javascript-lock-cataloger") },
+    ],
+  };
+  const syft = `for a in "$@"; do case "$a" in cyclonedx-json=*) printf '%s' '${JSON.stringify(sbom)}' > "\${a#cyclonedx-json=}";; esac; done`;
+  const out = await runTask("scan", { scanners: "grype" }, { workspace, env, fakeBin: scanners({ syft }) });
+  assert.equal(out.code, 0, out.stderr);
+  assert.equal(out.results.declaredOnly, "maven,pypi");
+  assert.equal(out.results.unreadManifests, "gradle,npm");
+  assert.match(out.stdout, /No lockfile for services\/api\/build\.gradle\.kts, tools\/package\.json:/);
+  assert.match(out.stdout, /maven, pypi dependencies were read as declared/);
+
+  // Scoped to the workspace member: the lockfile above it, in the checkout, still covers it.
+  const scoped = await runTask("scan", { scanners: "grype", rootDirectory: "web/packages/ui" }, { workspace, env, fakeBin: scanners({ syft }) });
+  assert.equal(scoped.results.unreadManifests, "");
+
+  // Everything locked: both are empty, which is what lets a clean scan mean clean.
+  const locked = await runTask("scan", { scanners: "grype", rootDirectory: "web" }, { workspace, env, fakeBin: scanners() });
+  assert.equal(locked.results.declaredOnly, "");
+  assert.equal(locked.results.unreadManifests, "");
+});
+
 test("nothing to scan fails the task", async () => {
   const { env } = setup();
   const none = await runTask("scan", {}, { env, fakeBin: scanners() });

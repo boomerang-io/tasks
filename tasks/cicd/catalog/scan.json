@@ -140,27 +140,35 @@
             "name": "digest"
           },
           {
-            "description": "How many components the SBOM lists",
+            "description": "Components in the SBOM",
             "name": "components"
           },
           {
-            "description": "Known vulnerabilities of critical severity; empty when grype did not run",
+            "description": "Ecosystems read as declared, not resolved (maven, pypi): findings there are partial",
+            "name": "declaredOnly"
+          },
+          {
+            "description": "Ecosystems with a manifest but no lockfile (npm, gradle): not in the SBOM",
+            "name": "unreadManifests"
+          },
+          {
+            "description": "Critical vulnerabilities; empty when grype did not run",
             "name": "vulnCritical"
           },
           {
-            "description": "Known vulnerabilities of high severity; empty when grype did not run",
+            "description": "High vulnerabilities; empty when grype did not run",
             "name": "vulnHigh"
           },
           {
-            "description": "Known vulnerabilities of medium severity; empty when grype did not run",
+            "description": "Medium vulnerabilities; empty when grype did not run",
             "name": "vulnMedium"
           },
           {
-            "description": "Known vulnerabilities of low severity; empty when grype did not run",
+            "description": "Low vulnerabilities; empty when grype did not run",
             "name": "vulnLow"
           },
           {
-            "description": "Components and base images past their end-of-life date; empty when the end-of-life scan did not run",
+            "description": "Components and base images past end of life; empty when eol did not run",
             "name": "eolMatches"
           },
           {
@@ -168,47 +176,47 @@
             "name": "eolChecked"
           },
           {
-            "description": "OSV advisories matched; empty when osv-scanner did not run",
+            "description": "OSV advisories matched; empty when osv did not run",
             "name": "osvVulnerabilities"
           },
           {
-            "description": "Comma-separated ecosystems the image has no OSV database for; packages from them were not checked by osv",
+            "description": "Ecosystems osv has no database for: not checked",
             "name": "osvSkippedEcosystems"
           },
           {
-            "description": "Malicious-package (MAL-) advisories matched; empty when osv-scanner did not run",
+            "description": "Malicious-package (MAL-) advisories matched; empty when osv did not run",
             "name": "malicious"
           },
           {
-            "description": "Comma-separated: the tools that ran, of syft, grype, eol, osv",
+            "description": "The tools that ran, of syft, grype, eol, osv",
             "name": "toolsRan"
           },
           {
-            "description": "The scanners that did not run, each as name=reason, separated by '; '",
+            "description": "Scanners that did not run, as name=reason; ...",
             "name": "toolsNotRun"
           },
           {
-            "description": "The versions of syft, grype and osv-scanner in the image",
+            "description": "Versions of the scanners in the image",
             "name": "toolVersions"
           },
           {
-            "description": "JSON array of the report files written to the output directory",
+            "description": "JSON array of the report files written",
             "name": "artifactNames"
           },
           {
-            "description": "The absolute path of the output directory",
+            "description": "Absolute path of the output directory",
             "name": "outDir"
           },
           {
-            "description": "JSON {built, schema, checksum} of the vulnerability database grype read",
+            "description": "JSON {built, schema, checksum} of grype's database",
             "name": "grypeDb"
           },
           {
-            "description": "JSON {built, schema, checksum} of the endoflife.date data read",
+            "description": "JSON {built, schema, checksum} of the endoflife.date data",
             "name": "eolDb"
           },
           {
-            "description": "JSON {built, schema, checksum} of the OSV databases read",
+            "description": "JSON {built, schema, checksum} of the OSV databases",
             "name": "osvDb"
           }
         ],

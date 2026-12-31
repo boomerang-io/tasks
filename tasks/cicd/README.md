@@ -126,6 +126,13 @@ image. No scan touches the network.
   read - writes no file, leaves its counts empty and is named in `toolsNotRun` with the reason. The
   task still succeeds, because the other scanners' findings are real; it fails only when there is
   nothing to scan, or when `failOn` is set and grype could not answer.
+- **The SBOM is built from files, not from a build**, and the results say where that leaves a
+  gap. A lockfile gives the whole dependency tree. A `pom.xml` or a `requirements.txt` gives only
+  what is declared, so the dependencies those bring in are missing: `declaredOnly` names the
+  ecosystems (`maven`, `pypi`). A `package.json` or `build.gradle` with no lockfile beside or
+  above it gives nothing at all: `unreadManifests` names those (`npm`, `gradle`). With either set,
+  finding nothing in that ecosystem is not the same as it being clean. Committing the lockfile
+  closes the gap; the task does not run a build to resolve dependencies.
 - **`failOn` is about grype's severities only.** A malicious package or an OSV-only advisory does
   not trip it; `failOnMalicious: true` fails the task on any `MAL-` match, and when osv could not
   run to say.

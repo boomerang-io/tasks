@@ -45,3 +45,36 @@ for (const file of files) {
     }
   });
 }
+
+test("scan's results fit Flow's limit even when every scanner fails with a long reason", () => {
+  // Flow caps a task's results at RESULTS_MAX_BYTES (4096 by default) and measures each with its
+  // name and description around the value. The worst case for scan is every scanner not run.
+  const declared = JSON.parse(fs.readFileSync(path.join(ROOT, "catalog", "scan.json"), "utf8")).revisions.at(-1).spec.results;
+  const db = JSON.stringify({ built: "2026-12-31T06:20:45+00:00", schema: "v6.1.11", checksum: `sha256:${"a".repeat(64)}` });
+  const worst = {
+    digest: `sha256:${"a".repeat(64)}`,
+    components: "123456",
+    declaredOnly: "maven,pypi",
+    unreadManifests: "gradle,npm",
+    vulnCritical: "12345",
+    vulnHigh: "12345",
+    vulnMedium: "12345",
+    vulnLow: "12345",
+    eolMatches: "1234",
+    eolChecked: "12345",
+    osvVulnerabilities: "123456",
+    osvSkippedEcosystems: "Alpine,Debian,Ubuntu,CRAN,Hackage,SwiftURL,ConanCenter",
+    malicious: "1234",
+    toolsRan: "syft,grype,eol,osv",
+    toolsNotRun: ["grype", "eol", "osv"].map((tool) => `${tool}=${"x".repeat(120)}`).join("; "),
+    toolVersions: "syft=1.58.0 grype=0.124.0 osv-scanner=2.8.1",
+    artifactNames: JSON.stringify(["sbom.cdx.json", "vulnerabilities.json", "eol.json", "osv.json", "malicious.json"]),
+    outDir: "/workspace/some/longer/path/to/the/run/output/directory",
+    grypeDb: db,
+    eolDb: db,
+    osvDb: db,
+  };
+  assert.deepEqual(Object.keys(worst).sort(), declared.map((r) => r.name).sort(), "the worst case covers every declared result");
+  const bytes = declared.reduce((sum, r) => sum + JSON.stringify({ name: r.name, description: r.description, value: worst[r.name] }).length + 1, 0);
+  assert.ok(bytes <= 3600, `scan's results could reach ${bytes} bytes of a 4096-byte limit`);
+});

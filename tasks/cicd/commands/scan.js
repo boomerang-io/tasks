@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import fs from "fs";
 import path from "path";
+import { declaredOnly, unreadManifests } from "../lib/coverage.js";
 import { baseImages, loadEolData, matchEol } from "../lib/eol.js";
 import {
   TaskError,
@@ -106,6 +107,8 @@ export async function run() {
     vulnHigh: "",
     vulnMedium: "",
     vulnLow: "",
+    declaredOnly: "",
+    unreadManifests: "",
     eolMatches: "",
     eolChecked: "",
     osvVulnerabilities: "",
@@ -115,8 +118,25 @@ export async function run() {
     eolDb: "",
     osvDb: "",
   };
+  // What the SBOM does not hold. Every scanner below reads only the SBOM, so what is missing
+  // from it is missing from all of their findings.
+  const declared = declaredOnly(bom);
+  results.declaredOnly = declared.join(",");
+  if (declared.length) {
+    log.warn(`${declared.join(", ")} dependencies were read as declared, not resolved: what they bring in is not in the SBOM, so findings there are partial`);
+  }
+  if (scanDir) {
+    const unread = unreadManifests(scanDir, repo);
+    results.unreadManifests = unread.ecosystems.join(",");
+    if (unread.files.length) {
+      log.warn(`No lockfile for ${unread.files.slice(0, 10).join(", ")}${unread.files.length > 10 ? ` and ${unread.files.length - 10} more` : ""}: those dependencies are not in the SBOM and were not scanned`);
+    }
+  }
+
+  // A reason is kept short: a task's results share a few kilobytes, and three long reasons at
+  // once must not be what pushes a scan over it. The whole line is in the log.
   const skip = (tool, reason) => {
-    notRun.push(`${tool}=${reason}`);
+    notRun.push(`${tool}=${String(reason).slice(0, 120)}`);
     log.warn(`${tool} did not run: ${reason}`);
   };
 
