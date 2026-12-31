@@ -13,6 +13,7 @@ import {
   log,
   readParams,
   reasonFrom,
+  scratchDir,
   setResults,
   workspacePath,
 } from "../lib/task.js";
@@ -97,7 +98,9 @@ export async function run() {
     throw new TaskError("NOTHING_TO_SCAN", "the SBOM is not valid JSON");
   }
   const digest = `sha256:${crypto.createHash("sha256").update(fs.readFileSync(sbom)).digest("hex")}`;
-  const components = Array.isArray(bom.components) ? bom.components.length : 0;
+  // Packages, the operating system and the like: not the entries syft adds for the files it read
+  // them from, which would make an SBOM look several times the size of what it describes.
+  const components = Array.isArray(bom.components) ? bom.components.filter((c) => c?.type !== "file").length : 0;
   const written = ["sbom.cdx.json"];
 
   const results = {
@@ -199,7 +202,7 @@ export async function run() {
     // database that could not be loaded with nothing found elsewhere, which is not run.
     const out = await tool(
       "osv-scanner",
-      ["scan", "source", "-L", sbom, "--offline-vulnerabilities", "--no-resolve", "--format", "json", "--output-file", osvFile],
+      ["scan", "source", "-L", sbomForOsv(bom, sbom), "--offline-vulnerabilities", "--no-resolve", "--format", "json", "--output-file", osvFile],
       [0, 1, 128],
     );
     let report = out.ok && fs.existsSync(osvFile) ? parse(fs.readFileSync(osvFile, "utf8")) : undefined;
@@ -265,6 +268,27 @@ export async function run() {
       throw new TaskError("MALICIOUS_PACKAGES_FOUND", `${results.malicious} malicious-package advisories matched; see malicious.json`);
     }
   }
+}
+
+/**
+ * The SBOM as osv-scanner can read it. syft writes the Go standard library's version the way Go
+ * prints it ("go1.27.5"). Offline, osv-scanner cannot compare that with an advisory's range and
+ * reports every advisory the standard library has ever had, some 170 of them. Given "1.27.5" it
+ * matches correctly. So osv-scanner reads a copy with that version rewritten, in the version
+ * field and in the package URL; the SBOM on the workspace, and what grype reads, is unchanged.
+ */
+function sbomForOsv(bom, sbom) {
+  const isStdlib = (c) => c?.name === "stdlib" && /^pkg:golang\/stdlib(@|$)/.test(String(c.purl ?? ""));
+  const plain = (c) => ({ ...c, version: String(c.version ?? "").replace(/^go(?=\d)/, ""), purl: String(c.purl).replace(/@v?go(?=\d)/, "@") });
+  const needs = (c) => isStdlib(c) && (/^go\d/.test(String(c.version ?? "")) || /@v?go\d/.test(String(c.purl)));
+  if (!Array.isArray(bom?.components) || !bom.components.some(needs)) return sbom;
+  const copy = { ...bom, components: bom.components.map((c) => (needs(c) ? plain(c) : c)) };
+  const dir = path.join(scratchDir(), "osv");
+  fs.mkdirSync(dir, { recursive: true });
+  // The file name is how osv-scanner knows it is a CycloneDX SBOM.
+  const file = path.join(dir, "sbom.cdx.json");
+  fs.writeFileSync(file, JSON.stringify(copy));
+  return file;
 }
 
 /** Runs one scanner; { ok, code, stdout, reason }. A scanner that is missing is a reason, not a crash. */

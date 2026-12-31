@@ -159,7 +159,7 @@ image. No scan touches the network.
 
 | File in `outDir` (default `scan`) | From | Result counts |
 | --- | --- | --- |
-| `sbom.cdx.json` | syft | `components`, `digest` |
+| `sbom.cdx.json` | syft | `components` (packages and the like, not the file entries syft adds), `digest` |
 | `vulnerabilities.json` | grype, as it reports | `vulnCritical`, `vulnHigh`, `vulnMedium`, `vulnLow` |
 | `eol.json` | endoflife.date data | `eolMatches`, `eolChecked` |
 | `osv.json` | osv-scanner, as it reports | `osvVulnerabilities` |
