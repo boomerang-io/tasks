@@ -28,7 +28,7 @@ export function kubeEnv(input) {
       throw new TaskError("MISSING_PARAM", "server and token are given together");
     }
     const server = String(input.server).trim();
-    if (!/^https?:\/\//i.test(server)) {
+    if (!/^https:\/\//i.test(server)) {
       throw new TaskError("INVALID_PARAM", "server must be the cluster API's https:// URL");
     }
     const token = String(input.token).trim();

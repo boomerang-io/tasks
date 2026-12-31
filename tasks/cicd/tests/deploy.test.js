@@ -15,7 +15,8 @@ for a in "$@"; do f="\${a#*=}"; case "$f" in */task-cicd-*) [ -f "$f" ] && echo 
 /** Records its arguments and the registry config it was pointed at; answers `digest`. */
 const CRANE = `echo "ARGS $@" >> "$FAKE_LOG"
 echo "CONFIG $(cat "$DOCKER_CONFIG/config.json") $(stat -f '%Lp' "$DOCKER_CONFIG/config.json" 2>/dev/null || stat -c '%a' "$DOCKER_CONFIG/config.json")" >> "$FAKE_LOG"
-if [ "$1" = digest ]; then echo sha256:d1g35t; fi`;
+if [ "$1" = digest ]; then echo sha256:abababababababababababababababababababababababababababababababab; fi`;
+const DIGEST = "sha256:abababababababababababababababababababababababababababababababab";
 
 test("copy-image copies every platform, with credentials in a private registry config, never in arguments", async () => {
   const log = logFile();
@@ -33,7 +34,7 @@ test("copy-image copies every platform, with credentials in a private registry c
     { fakeBin: fakeBin({ crane: CRANE }), env: { FAKE_LOG: log } },
   );
   assert.equal(out.code, 0, out.stderr);
-  assert.equal(out.results.digest, "sha256:d1g35t");
+  assert.equal(out.results.digest, DIGEST);
   assert.equal(out.results.destination, "registry.example.com/prod/app:1.2.3");
   assert.deepEqual(JSON.parse(out.results.destinations), ["registry.example.com/prod/app:1.2.3", "registry.example.com/prod/app:1.2", "registry.example.com/prod/app:latest"]);
 
@@ -41,10 +42,11 @@ test("copy-image copies every platform, with credentials in a private registry c
   assert.deepEqual(
     calls.split("\n").filter((line) => line.startsWith("ARGS")),
     [
-      "ARGS copy build.example.com:5000/team/app:1.2.3-7 registry.example.com/prod/app:1.2.3",
+      // The source is resolved first and copied by digest, so what lands is what was resolved.
+      "ARGS digest build.example.com:5000/team/app:1.2.3-7",
+      `ARGS copy build.example.com:5000/team/app@${DIGEST} registry.example.com/prod/app:1.2.3`,
       "ARGS tag registry.example.com/prod/app:1.2.3 1.2",
       "ARGS tag registry.example.com/prod/app:1.2.3 latest",
-      "ARGS digest registry.example.com/prod/app:1.2.3",
     ],
   );
   const config = /^CONFIG (\{.*\}) (\d+)$/m.exec(calls);
@@ -68,6 +70,9 @@ test("copy-image: anonymous by default; one platform, no TLS verification and Do
   assert.equal(out.code, 0, out.stderr);
   const calls = fs.readFileSync(log, "utf8");
   assert.ok(calls.includes("ARGS copy a.example.com/x/app:1 acme/app:1 --insecure --platform linux/amd64\n"));
+  // One platform's manifest has its own digest, read where it landed.
+  assert.ok(calls.includes("ARGS digest acme/app:1 --insecure --platform linux/amd64\n"));
+  assert.ok(!calls.includes("ARGS digest a.example.com"));
   assert.deepEqual(Object.keys(JSON.parse(/^CONFIG (\{.*\}) /m.exec(calls)[1]).auths), ["https://index.docker.io/v1/"]);
 
   const anonymous = logFile();
@@ -149,6 +154,14 @@ test("kubectl-apply: a dry run does not wait; a kubeconfig is used as given; fai
   assert.match(missing.stderr, /FILE_NOT_READABLE/);
   const both = await runTask("kubectl-apply", { manifest: "a: b", server: "https://k", kubeconfig: "x", token: "abcdef" }, { fakeBin: bin, env: { FAKE_LOG: log } });
   assert.match(both.stderr, /INVALID_PARAM/);
+  const http = await runTask("kubectl-apply", { manifest: "a: b", server: "http://k8s.example.com", token: "abcdef" }, { fakeBin: bin, env: { FAKE_LOG: log } });
+  assert.match(http.stderr, /INVALID_PARAM.*https/);
+  // What was applied is reported even when a rollout then fails.
+  const stuck = fakeBin({ kubectl: `if [ "$1" = apply ]; then echo deployment.apps/api; else echo 'error: timed out waiting for the condition' >&2; exit 1; fi` });
+  const rollout = await runTask("kubectl-apply", { manifest: "a: b", waitFor: "deployment/api" }, { fakeBin: stuck });
+  assert.equal(rollout.code, 1);
+  assert.match(rollout.stderr, /ROLLOUT_FAILED/);
+  assert.equal(rollout.results.count, "1");
   const refused = await runTask("kubectl-apply", { manifest: "a: b" }, { fakeBin: fakeBin({ kubectl: "echo 'error: You must be logged in to the server (Unauthorized)' >&2; exit 1" }) });
   assert.match(refused.stderr, /APPLY_FAILED.*Unauthorized/);
 });
@@ -241,4 +254,9 @@ test("helm-upgrade failures have reasons the author can act on", async () => {
   const failed = await runTask("helm-upgrade", { release: "api", chart: "oci://ghcr.io/acme/api" }, { fakeBin: fakeBin({ helm: failing }), env });
   assert.equal(failed.code, 1);
   assert.match(failed.stderr, /UPGRADE_FAILED.*timed out waiting/);
+  // Helm can quote a --set value back in its error; it is masked there too.
+  const echoing = HELM().replace(/upgrade\) .*;;/, `upgrade) echo 'Error: failed parsing --set data: key "s3cr3t-db" has no value' >&2; exit 1;;`);
+  const masked = await runTask("helm-upgrade", { release: "api", chart: "oci://ghcr.io/acme/api", set: "db.password=s3cr3t-db" }, { fakeBin: fakeBin({ helm: echoing }), env });
+  assert.equal(masked.code, 1);
+  assert.ok(!masked.stderr.includes("s3cr3t-db") && masked.stderr.includes("****"));
 });

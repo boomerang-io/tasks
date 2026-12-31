@@ -70,6 +70,18 @@ test("env and secretEnv reach the script; the task's own params do not; a secret
   assert.equal(out.results.logFile, path.join(workspace, "logs", "build.log"));
 });
 
+test("a secret is masked even when the script writes it in pieces", async () => {
+  const out = await runTask(
+    "run-build",
+    { script: "printf 'token is s3cr'; sleep 0.3; printf '3t-value here\\n'; printf 'no newline s3cr'; sleep 0.3; printf '3t-value'", secretEnv: "T=s3cr3t-value" },
+    { workspace: workspaceWithRepo() },
+  );
+  assert.equal(out.code, 0, out.stderr);
+  assert.ok(!out.stdout.includes("s3cr3t-value"), out.stdout);
+  assert.ok(out.stdout.includes("token is **** here"));
+  assert.ok(out.stdout.includes("no newline ****"));
+});
+
 test("a missing directory, a missing script and a bad env line are the author's to fix", async () => {
   const noDir = await runTask("run-build", { script: "true", path: "nowhere" });
   assert.match(noDir.stderr, /INVALID_PARAM/);

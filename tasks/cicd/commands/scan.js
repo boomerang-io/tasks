@@ -4,6 +4,7 @@ import path from "path";
 import { baseImages, loadEolData, matchEol } from "../lib/eol.js";
 import {
   TaskError,
+  asBoolean,
   asChoice,
   asList,
   exec,
@@ -28,6 +29,7 @@ import {
 
 const SCANNERS = ["grype", "eol", "osv"];
 const SEVERITIES = ["critical", "high", "medium", "low"];
+const BASE_IMAGE_LIMIT = 20;
 const ARTIFACTS = ["sbom.cdx.json", "vulnerabilities.json", "eol.json", "osv.json", "malicious.json"];
 
 export async function run() {
@@ -38,6 +40,7 @@ export async function run() {
   const outDir = workspacePath(isSet(input.outDir) ? input.outDir : "scan");
   const givenSbom = isSet(input.sbom) ? workspacePath(input.sbom) : undefined;
   const failOn = asChoice("failOn", input.failOn, ["none", ...SEVERITIES], "none");
+  const failOnMalicious = asBoolean("failOnMalicious", input.failOnMalicious, false);
   const scanners = isSet(input.scanners) ? asList(input.scanners).map((s) => s.toLowerCase()) : SCANNERS;
   const unknown = scanners.filter((s) => !SCANNERS.includes(s));
   if (unknown.length) {
@@ -46,12 +49,15 @@ export async function run() {
 
   // A rerun shares the workspace with the attempt it replaces. Each file below is written only
   // when its scanner ran, so one left by that attempt would be read as this scan's. Start clean.
+  // The exception is an SBOM the task was given that is itself one of those files: a rescan of
+  // what the last scan wrote. It is what this scan reads, so it stays.
+  const sbom = path.join(outDir, "sbom.cdx.json");
   fs.mkdirSync(outDir, { recursive: true });
   for (const name of ARTIFACTS) {
-    fs.rmSync(path.join(outDir, name), { force: true });
+    const file = path.join(outDir, name);
+    if (file !== givenSbom) fs.rmSync(file, { force: true });
   }
 
-  const sbom = path.join(outDir, "sbom.cdx.json");
   let scanDir;
   const ran = [];
   const notRun = [];
@@ -103,6 +109,7 @@ export async function run() {
     eolMatches: "",
     eolChecked: "",
     osvVulnerabilities: "",
+    osvSkippedEcosystems: "",
     malicious: "",
     grypeDb: "",
     eolDb: "",
@@ -151,7 +158,10 @@ export async function run() {
         purl: c.purl,
       }));
       // Base images from the checkout's Dockerfiles; an SBOM given to the task has no checkout to read.
-      const images = scanDir ? baseImages(scanDir, repo) : [];
+      const images = scanDir ? baseImages(scanDir, repo, BASE_IMAGE_LIMIT) : [];
+      if (images.length >= BASE_IMAGE_LIMIT) {
+        log.warn(`Only the first ${BASE_IMAGE_LIMIT} base images found in Dockerfiles were checked for end of life`);
+      }
       const { matches, recognised } = matchEol(data, [...packages, ...images]);
       results.eolMatches = matches.length;
       results.eolChecked = recognised;
@@ -165,7 +175,8 @@ export async function run() {
   // ---- OSV advisories, malicious packages among them ----
   if (scanners.includes("osv")) {
     const osvFile = path.join(outDir, "osv.json");
-    // 1 is "findings" and 128 is "no packages to scan": both are a scan that ran.
+    // 1 is "findings" and 128 is "no packages to scan": both are a scan that ran. 127 is a
+    // database that could not be loaded with nothing found elsewhere, which is not run.
     const out = await tool(
       "osv-scanner",
       ["scan", "source", "-L", sbom, "--offline-vulnerabilities", "--no-resolve", "--format", "json", "--output-file", osvFile],
@@ -189,6 +200,13 @@ export async function run() {
       fs.writeFileSync(path.join(outDir, "malicious.json"), JSON.stringify(malicious));
       written.push("osv.json", "malicious.json");
       ran.push("osv");
+      // osv-scanner carries on past an ecosystem it has no database for and reports what it found
+      // in the others. Those packages were not checked, and the results say which.
+      const skipped = [...new Set([...String(out.stderr ?? "").matchAll(/could not load db for (.+?) ecosystem/g)].map((m) => m[1]))];
+      results.osvSkippedEcosystems = skipped.join(",");
+      if (skipped.length) {
+        log.warn(`osv has no database in this image for ${skipped.join(", ")}: packages from there were not checked`);
+      }
       results.osvDb = osvDb();
     } else {
       fs.rmSync(osvFile, { force: true });
@@ -219,13 +237,21 @@ export async function run() {
       throw new TaskError("VULNERABILITIES_FOUND", `${failing} known vulnerabilities at ${failOn} severity or above`);
     }
   }
+  if (failOnMalicious) {
+    if (results.malicious === "") {
+      throw new TaskError("SCAN_INCOMPLETE", "failOnMalicious is set, but osv did not run, so the checkout cannot be passed");
+    }
+    if (results.malicious > 0) {
+      throw new TaskError("MALICIOUS_PACKAGES_FOUND", `${results.malicious} malicious-package advisories matched; see malicious.json`);
+    }
+  }
 }
 
 /** Runs one scanner; { ok, code, stdout, reason }. A scanner that is missing is a reason, not a crash. */
 async function tool(command, args, okCodes = [0]) {
   try {
     const out = await exec(command, args, { echo: false });
-    if (okCodes.includes(out.code)) return { ok: true, code: out.code, stdout: out.stdout };
+    if (okCodes.includes(out.code)) return { ok: true, code: out.code, stdout: out.stdout, stderr: out.stderr };
     return { ok: false, code: out.code, reason: reasonFrom(out.stderr) };
   } catch (e) {
     if (e.name === "TaskError") return { ok: false, reason: e.message };

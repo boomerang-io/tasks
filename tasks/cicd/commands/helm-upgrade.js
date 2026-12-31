@@ -9,6 +9,7 @@ import {
   exec,
   isSet,
   log,
+  maskText,
   notAnOption,
   readParams,
   reasonFrom,
@@ -98,8 +99,10 @@ export async function run() {
   // Not echoed: the arguments and the release's JSON can both carry values that are secrets.
   const out = await helm(args, { echo: false });
   if (out.code !== 0) {
-    process.stderr.write(out.stderr);
-    throw new TaskError("UPGRADE_FAILED", `helm upgrade failed: ${reasonFrom(out.stderr)}`);
+    // Helm can quote a value back in its error, and a --set value may be a secret.
+    const stderr = maskText(out.stderr, Object.values(set));
+    process.stderr.write(stderr);
+    throw new TaskError("UPGRADE_FAILED", `helm upgrade failed: ${reasonFrom(stderr)}`);
   }
 
   const result = parse(out.stdout) ?? {};

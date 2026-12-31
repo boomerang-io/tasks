@@ -67,6 +67,9 @@ export async function run() {
     .map((line) => line.trim())
     .filter((line) => line !== "");
 
+  // Written before any wait: what was applied was applied, whether or not it then rolls out.
+  await setResults({ count: resources.length, resources: JSON.stringify(fitted(resources)) });
+
   if (dryRun === "none") {
     for (const resource of waitFor) {
       log.sys(`Waiting for ${resource} to roll out`);
@@ -76,8 +79,6 @@ export async function run() {
       }
     }
   }
-
-  await setResults({ count: resources.length, resources: JSON.stringify(fitted(resources)) });
   log.good(`${dryRun === "none" ? "Applied" : `Dry run (${dryRun}) of`} ${resources.length} resources`);
 }
 

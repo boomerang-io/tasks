@@ -65,6 +65,11 @@ test("a pull request head is fetched, and its commit can be the ref", async () =
   assert.equal(out.results.pullRequestCommit, repo.pr);
   assert.equal(out.results.commit, repo.pr);
   assert.equal(git(out.results.path, "rev-parse", "refs/pull/7/head"), repo.pr);
+  // With no ref, the pull request's head is what is checked out.
+  const head = await runTask("git-clone", { url: repo.url, pullRequest: "7" });
+  assert.equal(head.code, 0, head.stderr);
+  assert.equal(head.results.commit, repo.pr);
+  assert.equal(head.results.branch, "");
   const missing = await runTask("git-clone", { url: repo.url, pullRequest: "99" });
   assert.equal(missing.code, 1);
   assert.match(missing.stderr, /REF_NOT_FOUND/);
@@ -86,6 +91,21 @@ test("a destination that is not empty is refused unless clean is set", async () 
   const cleaned = await runTask("git-clone", { url: repo.url, clean: "true" }, { workspace });
   assert.equal(cleaned.code, 0, cleaned.stderr);
   assert.ok(!fs.existsSync(path.join(workspace, "repository", "left-over")));
+});
+
+test("clean empties only a directory inside the workspace, never the workspace itself or elsewhere", async () => {
+  const workspace = tmpDir();
+  fs.writeFileSync(path.join(workspace, "another-tasks-file"), "x");
+  const root = await runTask("git-clone", { url: repo.url, path: ".", clean: "true" }, { workspace });
+  assert.equal(root.code, 1);
+  assert.match(root.stderr, /INVALID_PARAM.*inside the workspace/);
+  assert.ok(fs.existsSync(path.join(workspace, "another-tasks-file")));
+
+  const elsewhere = tmpDir();
+  fs.writeFileSync(path.join(elsewhere, "keep"), "x");
+  const outside = await runTask("git-clone", { url: repo.url, path: elsewhere, clean: "true" }, { workspace });
+  assert.match(outside.stderr, /INVALID_PARAM.*inside the workspace/);
+  assert.ok(fs.existsSync(path.join(elsewhere, "keep")));
 });
 
 test("a url that carries credentials or looks like an option is refused", async () => {
@@ -164,7 +184,13 @@ test("a token is sent as Basic x-access-token:<token>, and is nowhere in the che
   try {
     const url = `http://127.0.0.1:${port}/${path.basename(repo.dir)}/.git`;
 
-    const out = await runTask("git-clone", { url, token, ref: "feature" });
+    // The test server has no TLS. Without the opt-in, a token is never sent over plain http.
+    const refused = await runTask("git-clone", { url, token });
+    assert.equal(refused.code, 1);
+    assert.match(refused.stderr, /INVALID_PARAM.*unencrypted/);
+    assert.equal(seen.length, 0, "nothing was sent");
+
+    const out = await runTask("git-clone", { url, token, ref: "feature", allowHttpToken: "true" });
     assert.equal(out.code, 0, out.stderr);
     assert.equal(out.results.commit, repo.feature);
     assert.ok(seen.includes(expected), "the server saw the Basic credential");
@@ -179,7 +205,7 @@ test("a token is sent as Basic x-access-token:<token>, and is nowhere in the che
     assert.equal(anonymous.code, 1);
     assert.match(anonymous.stderr, /CLONE_FAILED/);
 
-    const wrong = await runTask("git-clone", { url, token: "not-the-token" });
+    const wrong = await runTask("git-clone", { url, token: "not-the-token", allowHttpToken: "true" });
     assert.equal(wrong.code, 1);
     assert.ok(!(wrong.stdout + wrong.stderr).includes("not-the-token"));
   } finally {

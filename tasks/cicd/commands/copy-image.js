@@ -75,8 +75,21 @@ export async function run() {
     return out;
   };
 
-  log.sys(`Copying ${source} to ${destination}${platform ? ` (${platform})` : " (every platform)"}`);
-  await crane(["copy", source, destination], `copy ${source} to ${destination}`);
+  // Every platform: the source is resolved to its digest first and copied by that digest, so
+  // what lands is exactly what was resolved even if the source tag moves meanwhile, and the digest
+  // reported is the one copied. One platform: the manifest copied is that platform's own, so its
+  // digest is read where it landed.
+  let digest = "";
+  let from = source;
+  if (!platform) {
+    digest = (await crane(["digest", source], `read the digest of ${source}`, false)).stdout.trim();
+    if (/^sha256:[0-9a-f]{64}$/.test(digest)) from = `${repositoryOf(source)}@${digest}`;
+  }
+  log.sys(`Copying ${source} to ${destination}${platform ? ` (${platform})` : ` (every platform, ${digest})`}`);
+  await crane(["copy", from, destination], `copy ${source} to ${destination}`);
+  if (platform) {
+    digest = (await crane(["digest", destination], `read the digest of ${destination}`, false)).stdout.trim();
+  }
 
   // Further tags name the manifest that is now at the destination, so they cannot differ from it.
   const repository = repositoryOf(destination);
@@ -85,8 +98,6 @@ export async function run() {
     await crane(["tag", destination, tag], `tag ${destination} as ${tag}`);
     tagged.push(`${repository}:${tag}`);
   }
-
-  const digest = (await crane(["digest", destination], `read the digest of ${destination}`, false)).stdout.trim();
 
   await setResults({ digest, destination, destinations: JSON.stringify(tagged) });
   log.good(`Copied ${source} to ${tagged.join(", ")} (${digest})`);

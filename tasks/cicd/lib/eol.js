@@ -25,7 +25,6 @@ const IMAGE_PRODUCTS = {
   debian: "debian",
   ubuntu: "ubuntu",
   node: "nodejs",
-  openjdk: "oracle-jdk",
   "eclipse-temurin": "eclipse-temurin",
   dotnet: "dotnet",
 };

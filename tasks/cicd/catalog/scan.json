@@ -92,7 +92,7 @@
             "name": "failOn",
             "defaultValue": "none",
             "required": false,
-            "helpertext": "Fail the task when grype finds a vulnerability at or above this severity. none never fails on findings",
+            "helpertext": "Fail the task when grype finds a vulnerability at or above this severity. none never fails on findings. Malicious packages are a separate switch",
             "options": [
               {
                 "key": "none",
@@ -115,6 +115,17 @@
                 "value": "low"
               }
             ]
+          },
+          {
+            "description": "",
+            "label": "Fail on malicious packages",
+            "type": "boolean",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "failOnMalicious",
+            "defaultValue": "false",
+            "required": false,
+            "helpertext": "Fail the task when a malicious-package (MAL-) advisory matches, or when osv could not run to say"
           }
         ],
         "arguments": [],
@@ -159,6 +170,10 @@
           {
             "description": "OSV advisories matched; empty when osv-scanner did not run",
             "name": "osvVulnerabilities"
+          },
+          {
+            "description": "Comma-separated ecosystems the image has no OSV database for; packages from them were not checked by osv",
+            "name": "osvSkippedEcosystems"
           },
           {
             "description": "Malicious-package (MAL-) advisories matched; empty when osv-scanner did not run",

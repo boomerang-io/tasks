@@ -104,6 +104,12 @@ export function workspacePath(value) {
   return path.isAbsolute(trimmed) ? path.normalize(trimmed) : path.resolve(WORKSPACE_ROOT, trimmed);
 }
 
+/** Whether a path is strictly inside the run workspace: not the workspace itself, not outside it. */
+export function insideWorkspace(file) {
+  const relative = path.relative(WORKSPACE_ROOT, file);
+  return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
+}
+
 /**
  * A value that will be a program argument where an option could also go: it must not look like
  * one. The programs here are run without a shell, so this is the only way a param can change what
@@ -148,7 +154,6 @@ export function secretFile(name, content) {
  */
 export function exec(command, args, options = {}) {
   const { cwd, env, input, echo = true, secrets = [], timeoutMs, tee } = options;
-  const mask = masker(secrets);
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, {
       cwd,
@@ -180,18 +185,15 @@ export function exec(command, args, options = {}) {
       clearTimeout(killer);
       reject(e.code === "ENOENT" ? new TaskError("TOOL_NOT_FOUND", `'${command}' is not in this image`) : e);
     });
-    child.stdout.on("data", (chunk) => {
-      const text = mask(chunk.toString());
-      stdout += text;
-      if (echo) process.stdout.write(text);
+    const emit = (stream, text) => {
+      if (stream === "stdout") stdout += text;
+      else stderr += text;
+      if (echo) process[stream].write(text);
       tee?.write(text);
-    });
-    child.stderr.on("data", (chunk) => {
-      const text = mask(chunk.toString());
-      stderr += text;
-      if (echo) process.stderr.write(text);
-      tee?.write(text);
-    });
+    };
+    const pipes = { stdout: maskedStream(secrets, (text) => emit("stdout", text)), stderr: maskedStream(secrets, (text) => emit("stderr", text)) };
+    child.stdout.on("data", (chunk) => pipes.stdout.write(chunk.toString()));
+    child.stderr.on("data", (chunk) => pipes.stderr.write(chunk.toString()));
     if (input !== undefined) {
       child.stdin.on("error", () => {});
       child.stdin.end(input);
@@ -199,15 +201,57 @@ export function exec(command, args, options = {}) {
     child.on("close", (code, signal) => {
       clearTimeout(timer);
       clearTimeout(killer);
+      pipes.stdout.end();
+      pipes.stderr.end();
       resolve({ code: code ?? (signal ? 128 : 1), stdout, stderr, timedOut });
     });
   });
 }
 
-function masker(secrets) {
-  const values = secrets.filter((s) => typeof s === "string" && s.length >= 4);
-  if (values.length === 0) return (text) => text;
-  return (text) => values.reduce((acc, secret) => acc.split(secret).join("****"), text);
+/** Masks every secret in a piece of text. Values under four characters would mask ordinary output. */
+export function maskText(text, secrets) {
+  return secrets
+    .filter((secret) => typeof secret === "string" && secret.length >= 4)
+    .reduce((acc, secret) => acc.split(secret).join("****"), text);
+}
+
+/**
+ * Masks a stream of output. A program writes in chunks that can end anywhere, so a secret can
+ * arrive split across two of them; text is therefore held until its line is complete, or, for a
+ * line with no end in sight, all but a tail long enough to hold the start of any secret.
+ */
+function maskedStream(secrets, sink) {
+  const values = secrets.filter((secret) => typeof secret === "string" && secret.length >= 4);
+  if (values.length === 0) return { write: sink, end() {} };
+  const keep = Math.max(...values.map((secret) => secret.length)) - 1;
+  let held = "";
+  return {
+    write(text) {
+      held += text;
+      const lineEnd = held.lastIndexOf("\n");
+      let cut = lineEnd + 1;
+      if (cut === 0 && held.length > 8192 + keep) {
+        // Cut only where no secret straddles the cut: mask first, then keep the tail unmasked text.
+        cut = held.length - keep;
+        while (cut > 0 && values.some((secret) => straddles(held, cut, secret))) cut -= 1;
+      }
+      if (cut > 0) {
+        sink(maskText(held.slice(0, cut), values));
+        held = held.slice(cut);
+      }
+    },
+    end() {
+      if (held) sink(maskText(held, values));
+      held = "";
+    },
+  };
+}
+
+/** Whether an occurrence of `secret` in `text` spans position `cut`. */
+function straddles(text, cut, secret) {
+  const from = Math.max(0, cut - secret.length + 1);
+  const at = text.indexOf(secret, from);
+  return at !== -1 && at < cut && at + secret.length > cut;
 }
 
 /** The last line a program wrote that says what went wrong, short enough for a reason. */

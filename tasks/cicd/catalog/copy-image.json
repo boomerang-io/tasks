@@ -16,7 +16,7 @@
   "revisions": [
     {
       "displayName": "Copy Container Image",
-      "description": "Copy a container image from one registry to another with crane, every platform of it and with its digest unchanged, without a container daemon: the promotion step of a release.",
+      "description": "Copy a container image from one registry to another with crane, by its digest, every platform of it and with its digest unchanged, without a container daemon: the promotion step of a release.",
       "category": "CI/CD",
       "icon": "Upload",
       "version": 1,

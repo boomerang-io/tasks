@@ -156,6 +156,51 @@ test("an SBOM given to the task is scanned without syft", async () => {
   assert.ok(!fs.readFileSync(log, "utf8").includes("syft"));
 });
 
+test("the SBOM the last scan wrote can be rescanned in place", async () => {
+  const { workspace, env } = setup();
+  const first = await runTask("scan", {}, { workspace, env, fakeBin: scanners() });
+  assert.equal(first.code, 0, first.stderr);
+  // The documented rescan: the same output directory, reading the SBOM that is already in it.
+  const again = await runTask("scan", { sbom: "scan/sbom.cdx.json" }, { workspace, env, fakeBin: scanners() });
+  assert.equal(again.code, 0, again.stderr);
+  assert.equal(again.results.digest, first.results.digest);
+  assert.equal(again.results.toolsRan, "grype,eol,osv");
+  assert.deepEqual(read(workspace, "sbom.cdx.json"), SBOM);
+});
+
+test("an ecosystem osv has no database for is named, not passed over in silence", async () => {
+  const { workspace, env } = setup();
+  const partial = scanners({
+    "osv-scanner": `while [ $# -gt 0 ]; do if [ "$1" = --output-file ]; then printf '%s' '${JSON.stringify(OSV)}' > "$2"; fi; shift; done
+echo 'could not load db for CRAN ecosystem: unable to fetch OSV database' >&2
+echo 'Error running enricher: could not load db for CRAN ecosystem: unable to fetch' >&2
+echo 'could not load db for GitHub Actions ecosystem: unable to fetch' >&2
+exit 1`,
+  });
+  const out = await runTask("scan", { scanners: "osv" }, { workspace, env, fakeBin: partial });
+  assert.equal(out.code, 0, out.stderr);
+  assert.equal(out.results.toolsRan, "syft,osv");
+  assert.equal(out.results.malicious, "1");
+  assert.equal(out.results.osvSkippedEcosystems, "CRAN,GitHub Actions");
+  const whole = await runTask("scan", { scanners: "osv" }, { workspace, env, fakeBin: scanners() });
+  assert.equal(whole.results.osvSkippedEcosystems, "");
+});
+
+test("failOnMalicious fails the task on a malicious package, and when osv could not say", async () => {
+  const { workspace, env } = setup();
+  const found = await runTask("scan", { failOnMalicious: "true" }, { workspace, env, fakeBin: scanners() });
+  assert.equal(found.code, 1);
+  assert.match(found.stderr, /MALICIOUS_PACKAGES_FOUND - 1 /);
+  assert.equal(found.results.malicious, "1");
+  const clean = await runTask("scan", { failOnMalicious: "true" }, { workspace, env, fakeBin: scanners({ "osv-scanner": "exit 128" }) });
+  assert.equal(clean.code, 0, clean.stderr);
+  const blind = await runTask("scan", { failOnMalicious: "true" }, { workspace, env, fakeBin: scanners({ "osv-scanner": "exit 127" }) });
+  assert.match(blind.stderr, /SCAN_INCOMPLETE/);
+  // failOn alone is about grype's severities: a malicious package does not trip it.
+  const severityOnly = await runTask("scan", { failOn: "critical" }, { workspace, env, fakeBin: scanners({ grype: `echo '{"matches":[]}'` }) });
+  assert.equal(severityOnly.code, 0, severityOnly.stderr);
+});
+
 test("nothing to scan fails the task", async () => {
   const { env } = setup();
   const none = await runTask("scan", {}, { env, fakeBin: scanners() });

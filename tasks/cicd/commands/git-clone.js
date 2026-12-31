@@ -5,6 +5,7 @@ import {
   asBoolean,
   asInteger,
   exec,
+  insideWorkspace,
   isSet,
   log,
   notAnOption,
@@ -28,6 +29,7 @@ import {
  * - The token is handed to git by a credential helper scoped to the repository's host and read
  *   from this process's environment, so it is never in the URL, in `.git/config`, or in an argument
  *   another process could list - and a submodule on another host does not receive it.
+ * - A token is not sent over plain http:// unless allowHttpToken says the server has no TLS.
  * - SSH takes the private key as a param; it lives in a file only this run can read.
  * - The ref asked for is the ref checked out. A ref that cannot be found fails the task; it never
  *   falls back to whatever the default branch holds.
@@ -70,7 +72,8 @@ export async function run() {
     pullRequestCommit = (await git.must(["rev-parse", prRef], dest, "CLONE_FAILED")).stdout.trim();
   }
 
-  const target = await fetchTarget({ git, fetch, dest, ref, depth });
+  // With a pull request and no ref, the pull request's head is what is wanted.
+  const target = !ref && pullRequestCommit ? { commit: pullRequestCommit, branch: "" } : await fetchTarget({ git, fetch, dest, ref, depth });
 
   const checkoutArgs = target.branch
     ? ["checkout", "--quiet", "-B", target.branch, target.commit]
@@ -130,7 +133,7 @@ function cleanUrl(raw) {
     return { value, display: value, protocol: "ssh", origin: undefined };
   }
   if (!ALLOWED.test(value)) {
-    throw new TaskError("INVALID_PARAM", "url must be an https://, http://, ssh:// or git@host:path repository URL");
+    throw new TaskError("INVALID_PARAM", "url must be an https://, http://, ssh://, file:// or git@host:path repository URL");
   }
   let parsed;
   try {
@@ -160,6 +163,11 @@ function prepareDestination(dest, clean) {
     if (entries.length > 0) {
       if (!clean) {
         throw new TaskError("DESTINATION_NOT_EMPTY", `'${dest}' is not empty; set clean to true to replace what is there`);
+      }
+      // clean deletes. It does so only below the run workspace: never the workspace itself, which
+      // other tasks' files share, and never a directory somewhere else in the container.
+      if (!insideWorkspace(dest)) {
+        throw new TaskError("INVALID_PARAM", `clean only empties a directory inside the workspace, and '${dest}' is not one`);
       }
       for (const entry of entries) {
         fs.rmSync(path.join(dest, entry), { recursive: true, force: true });
@@ -195,6 +203,9 @@ function gitRunner(url, input) {
   if (token) {
     if (!url.origin) {
       throw new TaskError("INVALID_PARAM", "token authenticates an https:// url; an ssh url takes sshKey");
+    }
+    if (url.protocol === "http" && !asBoolean("allowHttpToken", input.allowHttpToken, false)) {
+      throw new TaskError("INVALID_PARAM", "url is http://, which would send the token unencrypted; use https://, or set allowHttpToken to true for a server that has no TLS");
     }
     env.TASK_GIT_USERNAME = isSet(input.username) ? String(input.username).trim() : "x-access-token";
     env.TASK_GIT_PASSWORD = token;

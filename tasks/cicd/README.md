@@ -70,8 +70,14 @@ token: $(params.githubToken)   # an installation token or a personal access toke
   fetching the branches' full history.
 - **A rerun** on the same workspace finds the last attempt's checkout: set `clean: true` and it is
   replaced; otherwise the task fails with `DESTINATION_NOT_EMPTY` rather than deleting something.
-- `pullRequest: 42` also fetches `refs/pull/42/head`, before the ref, so the head commit of a pull
-  request from a fork can be the `ref`.
+- `pullRequest: 42` also fetches `refs/pull/42/head` (GitHub's and Gitea's name for it; GitLab's
+  is `refs/merge-requests/42/head`, which goes in `ref`). With no `ref` the pull request's head is
+  what is checked out; with one, the head commit of a pull request from a fork can be that `ref`.
+- **A token is not sent over `http://`** unless `allowHttpToken` is set, for a server with no TLS.
+- **`clean` deletes only inside the workspace**: never the workspace root, which other tasks'
+  files share, and never a directory elsewhere in the container.
+
+A `file://` URL clones from a path in the container, such as a mirror on the workspace.
 
 SSH: give `sshKey`, and `knownHosts` to pin the host's key; without it the key the host presents is
 accepted. An HTTP proxy is taken from `HTTPS_PROXY`; SSH through a proxy is not supported.
@@ -120,13 +126,21 @@ image. No scan touches the network.
   read - writes no file, leaves its counts empty and is named in `toolsNotRun` with the reason. The
   task still succeeds, because the other scanners' findings are real; it fails only when there is
   nothing to scan, or when `failOn` is set and grype could not answer.
+- **`failOn` is about grype's severities only.** A malicious package or an OSV-only advisory does
+  not trip it; `failOnMalicious: true` fails the task on any `MAL-` match, and when osv could not
+  run to say.
+- **An ecosystem osv has no database for is named.** osv-scanner carries on past it and reports
+  what it found in the others, so `osvSkippedEcosystems` lists what was not checked (CRAN, say, or
+  an operating system's packages when an image's SBOM is given). When nothing else was found
+  either, osv-scanner gives up and the whole of osv is not run.
 - **Every finding is traceable to its data.** `grypeDb`, `eolDb` and `osvDb` are each
   `{built, schema, checksum}` for the database that was read. The databases are as old as the
   image: a newer database is a newer image.
 - **End of life** is matched against [endoflife.date](https://endoflife.date)'s published data: a
   component is tied to a product by the package identifiers that data carries, to a release cycle
   by its version, and reported when that cycle's end-of-life date has passed. Base images named by
-  `FROM` lines in the checkout's Dockerfiles are checked too. `eol.json` keeps the shape of xeol's
+  `FROM` lines in the checkout's Dockerfiles (up to 20 of them, three directories deep) are checked
+  too. `eol.json` keeps the shape of xeol's
   report - `{matches: [{Cycle, Artifact}]}` - which this replaces: xeol's database host has been
   gone since November 2026 (xeol-io/xeol#607). A runtime named in no lockfile and no Dockerfile (a
   Node version in `.nvmrc`, say) is not seen.
@@ -163,8 +177,15 @@ namespace: prod
 waitFor: deployment/api
 ```
 
+`copy-image` resolves the source to its digest and copies by that digest, so what lands is what
+was resolved and `digest` is what was copied. Source and destination on the same registry share
+one set of credentials: a pull-only and a push-only account for one host cannot both be given.
+
+`helm-upgrade` passes each `set` line as `--set`, so Helm reads a comma or a brace in a value as a
+list: escape it (`a\,b`) or put the value in `values`.
+
 The two deploy tasks take the cluster the same way: `kubeconfig` as text, or `server` and `token`
-(with `caCertificate`), or neither to act as the task pod's own service account.
+(https only, with `caCertificate`), or neither to act as the task pod's own service account.
 
 ## What came from the CICD worker, and what did not
 
@@ -181,6 +202,12 @@ Not here yet: building a container image (the worker used kaniko and `img`; whic
 stand behind is undecided), packaging and publishing Helm charts, copying cosign signatures with an
 image, and the worker's SonarQube, WhiteSource and Selenium steps, which a `run-build` script can
 run against a team's own server.
+
+## Rebuilding
+
+The base images are Wolfi's `latest` and its packages are not pinned, as for this repository's
+other task images: a rebuild picks up fixed packages, so two builds of one version are not
+byte-identical. `toolVersions` and the `*Db` results record what a given image actually ran with.
 
 ## Developing
 

@@ -63,6 +63,17 @@
           },
           {
             "description": "",
+            "label": "Allow token over HTTP",
+            "type": "boolean",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "allowHttpToken",
+            "defaultValue": "false",
+            "required": false,
+            "helpertext": "Send Token to an http:// URL, for a git server that has no TLS. Off, a token is only ever sent over https"
+          },
+          {
+            "description": "",
             "label": "Username",
             "type": "text",
             "placeholder": "",
@@ -136,7 +147,7 @@
             "name": "pullRequest",
             "defaultValue": "",
             "required": false,
-            "helpertext": "Also fetch this pull request's head (refs/pull/<n>/head), so a commit that exists only on a fork's pull request can be the Ref"
+            "helpertext": "Also fetch this pull request's head (refs/pull/<n>/head, as GitHub and Gitea name it). With Ref blank, the pull request's head is checked out; with a Ref, a commit that exists only on a fork's pull request can be that Ref"
           },
           {
             "description": "",

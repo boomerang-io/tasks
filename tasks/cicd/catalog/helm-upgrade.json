@@ -147,7 +147,7 @@
             "name": "set",
             "defaultValue": "",
             "required": false,
-            "helpertext": "key=value lines passed as --set, applied last, for example image.tag=1.2.3"
+            "helpertext": "key=value lines passed as --set, applied last, for example image.tag=1.2.3. Helm reads commas and braces in a value as lists, so escape them (a\\,b) or put the value in Values"
           },
           {
             "description": "",
