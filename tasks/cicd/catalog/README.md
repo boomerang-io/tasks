@@ -16,12 +16,19 @@ written against and names its command in `spec.command`.
 | `kubectl-apply.json` | `kubectl-apply` | `boomerangio/task-cicd` |
 | `run-build.json` | `run-build` | `boomerangio/task-cicd-build` |
 | `scan.json` | `scan` | `boomerangio/task-cicd-scan` |
+| `maven-build.json`, `maven-test.json`, `gradle-build.json`, `gradle-test.json`, `node-build.json`, `node-test.json`, `python-build.json`, `python-test.json`, `go-build.json`, `go-test.json` | `run-build` | `boomerangio/task-cicd-build` |
+
+The ten build and test files are presets: `run-build` with the script param's default filled in,
+the way `ai-coding-agent` is a definition over the `agent` command. They are written by
+[`presets/presets.mjs`](./presets/presets.mjs) from `run-build`'s newest revision and are not
+edited by hand.
 
 A revision is never edited once Flow has seeded it: a change to the contract is a new revision
 pinned to the image tag that serves it. `tests/catalog.test.js` fails when a definition names a
-param its command does not read, a result it does not set, or an image other than this package
-version's.
+param its command does not read, a result it does not set, or an image that is not a release of
+this package.
 
 | Revision | Image tag | What it adds |
 | --- | --- | --- |
-| 1 | `1.0.0` | The first contract of all six tasks |
+| 1 | `1.0.0` | The first contract of the six command tasks |
+| 1 of each preset | `1.1.0` | The ten build and test presets. The six command tasks have no new revision |

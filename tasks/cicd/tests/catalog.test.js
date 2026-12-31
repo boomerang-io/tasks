@@ -8,26 +8,47 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
 const files = fs.readdirSync(path.join(ROOT, "catalog")).filter((name) => name.endsWith(".json"));
 
+import { PRESETS, definition } from "../catalog/presets/presets.mjs";
+
 /** The image each command is published in: the Dockerfile whose toolset it needs. */
 const IMAGES = { "run-build": "task-cicd-build", scan: "task-cicd-scan" };
+/** Every release of this package: a revision is pinned to the one it was written against. */
+const RELEASES = ["1.0.0", "1.1.0"];
+const load = (name) => JSON.parse(fs.readFileSync(path.join(ROOT, "catalog", `${name}.json`), "utf8"));
+const presetNames = PRESETS.map((preset) => preset.name);
 
-test("every command has a catalogue definition, and every definition a command", () => {
-  assert.deepEqual(files.map((name) => name.replace(".json", "")).sort(), Object.keys(pkg.bin).sort());
+test("every command has a definition of its own name, and every definition runs a command", () => {
+  const names = files.map((name) => name.replace(".json", ""));
+  assert.equal(RELEASES.at(-1), pkg.version, "RELEASES ends with this package's version");
+  for (const command of Object.keys(pkg.bin)) {
+    assert.ok(names.includes(command), `command '${command}' has a definition`);
+  }
+  // A definition is either a command's own or a preset over one: nothing else is in the catalogue.
+  assert.deepEqual(names.filter((name) => !pkg.bin[name]).sort(), [...presetNames].sort());
+  for (const name of names) {
+    const [command] = load(name).revisions.at(-1).spec.command;
+    assert.ok(pkg.bin[command], `'${name}' runs '${command}', which is a command of this package`);
+  }
 });
 
 for (const file of files) {
   const doc = JSON.parse(fs.readFileSync(path.join(ROOT, "catalog", file), "utf8"));
   const name = doc.task.name;
+  const revision = doc.revisions.at(-1);
+  const [commandName] = revision.spec.command;
   const source = ["commands", "lib"].flatMap((dir) => fs.readdirSync(path.join(ROOT, dir)).map((f) => fs.readFileSync(path.join(ROOT, dir, f), "utf8")));
-  const command = fs.readFileSync(path.join(ROOT, "commands", `${name}.js`), "utf8");
+  const command = fs.readFileSync(path.join(ROOT, "commands", `${commandName}.js`), "utf8");
 
   test(`${name}: the definition matches what the command reads and writes`, () => {
     assert.equal(doc.task.type, "template");
-    const revision = doc.revisions.at(-1);
+    assert.equal(file, `${name}.json`);
     assert.equal(revision.parentRef, name);
-    assert.deepEqual(revision.spec.command, [name]);
-    // The newest revision is pinned to the image this package version publishes.
-    assert.equal(revision.spec.image, `boomerangio/${IMAGES[name] ?? "task-cicd"}:${pkg.version}`);
+    assert.equal(revision.spec.command.length, 1);
+    assert.equal(revision.version, doc.revisions.length, "revisions are numbered from 1 with none missing");
+    // A revision is pinned to the image of a release of this package, and the one its command is in.
+    const [image, tag] = revision.spec.image.split(":");
+    assert.equal(image, `boomerangio/${IMAGES[commandName] ?? "task-cicd"}`);
+    assert.ok(RELEASES.includes(tag), `'${tag}' is a release of this package`);
 
     const params = revision.spec.params.map((param) => param.name);
     assert.equal(new Set(params).size, params.length, "no param is declared twice");
@@ -45,6 +66,34 @@ for (const file of files) {
     }
   });
 }
+
+test("each build and test preset is run-build with a script, and matches its generator", () => {
+  const runBuild = load("run-build");
+  const base = runBuild.revisions.at(-1).spec;
+  assert.equal(new Set(PRESETS.map((preset) => preset.displayName)).size, PRESETS.length, "no two presets share a display name");
+  for (const preset of PRESETS) {
+    const doc = load(preset.name);
+    // The file is what `node catalog/presets/presets.mjs` writes: a preset is changed there.
+    assert.deepEqual(doc, definition(preset, runBuild), `${preset.name}.json is out of step with presets.mjs`);
+    const spec = doc.revisions.at(-1).spec;
+    assert.deepEqual(spec.command, ["run-build"]);
+    assert.deepEqual(spec.results, base.results);
+    assert.deepEqual(spec.params.map((param) => param.name), base.params.map((param) => param.name));
+    const script = spec.params.find((param) => param.name === "script");
+    assert.ok(script.required && script.defaultValue.trim(), `${preset.name} has a script by default`);
+    // Every other param is run-build's own, untouched.
+    assert.deepEqual(spec.params.filter((param) => param.name !== "script"), base.params.filter((param) => param.name !== "script"));
+  }
+});
+
+test("each preset's script is valid for the shell that runs it", async () => {
+  const { spawnSync } = await import("node:child_process");
+  for (const preset of PRESETS) {
+    const script = load(preset.name).revisions.at(-1).spec.params.find((param) => param.name === "script").defaultValue;
+    const check = spawnSync("bash", ["-n"], { input: script, encoding: "utf8" });
+    assert.equal(check.status, 0, `${preset.name}: ${check.stderr}`);
+  }
+});
 
 test("scan's results fit Flow's limit even when every scanner fails with a long reason", () => {
   // Flow caps a task's results at RESULTS_MAX_BYTES (4096 by default) and measures each with its

@@ -108,6 +108,36 @@ That toolchain is defined once, in [`images/toolchain`](../../images/toolchain),
 agent runs while it works and the build the pipeline runs afterwards meet the same compilers.
 `tests/toolchain.test.js` fails when the two Dockerfiles stop agreeing.
 
+## Build and test tasks per language
+
+`run-build` takes any script. For the common cases nobody should have to write one, so the
+catalogue also has ten tasks that are `run-build` with the script already filled in. They are
+definitions only: the command is `run-build`, the image is `task-cicd-build`, and every other
+param and every result is `run-build`'s. The script is the param's default, shown in the editor,
+so a project that builds another way changes it there.
+
+| Task | Name | What its script does |
+| --- | --- | --- |
+| Maven Build | `maven-build` | `mvn package -DskipTests`, with `./mvnw` when the project has one |
+| Maven Test | `maven-test` | `mvn verify` |
+| Gradle Build | `gradle-build` | `gradle assemble`, with `./gradlew` when the project has one |
+| Gradle Test | `gradle-test` | `gradle check` |
+| Node.js Build | `node-build` | installs from the lockfile with the package manager that wrote it (pnpm, yarn 1, npm), then the `build` script if there is one |
+| Node.js Test | `node-test` | the same install, then the `lint` script if there is one, then `test` |
+| Python Build | `python-build` | a virtual environment in the checkout, `requirements.txt`, then `python -m build` when the project is installable |
+| Python Test | `python-test` | the same environment, `requirements-dev.txt`, the project itself, then `pytest` |
+| Go Build | `go-build` | `go build ./...` |
+| Go Test | `go-test` | `go vet ./...` and `go test ./...` |
+
+They are generated: `node catalog/presets/presets.mjs` writes each file from `run-build`'s newest
+revision, and the tests fail when a file and the generator disagree. A new preset is an entry
+there. Each script has been run in the image against a small project of its kind.
+
+Two limits. A private package repository is the project's to configure: put the credential in
+`secretEnv` and have the project's own `settings.xml`, `.npmrc` or `pip.conf` read it from the
+environment. And the versions are the image's (JDK 21, Python 3.13, the current Node and Go): a
+project that needs another extends the image.
+
 ## scan
 
 ```yaml
@@ -208,7 +238,11 @@ The two deploy tasks take the cluster the same way: `kubeconfig` as text, or `se
 | `deploy containerRegistry` (`containerregistry.sh`) | `copy-image` | crane in place of skopeo (Wolfi's skopeo package carries critical findings; its crane does not). Whole image references; credentials in a private registry config, not arguments; TLS verified by default; every platform copied, digest unchanged |
 | `deploy helm`, `helmUpgrade` (`helm.sh`, `helm-upgrade.sh`) | `helm-upgrade` | Helm 3 and 4. Values files, `--set`, reuse-values, the wait for a pending release and rollback are kept; detecting the chart or release by listing the namespace is not |
 | `deploy kubernetes` (`kubernetes.sh`) | `kubectl-apply` | One apply for all files; manifests are no longer printed (they include Secrets); rollouts can be waited for |
-| - | `scan` | New: the worker's WhiteSource and SonarQube steps needed those products; this needs nothing but the image |
+| - | `scan` | New: the worker's WhiteSource step needed that product; this needs nothing but the image |
+| `compile-java.sh`, `compile-node.sh`, `compile-python.sh`, `unit-java.sh`, `unit-node.sh` | `maven-build`, `maven-test`, `gradle-build`, `gradle-test`, `node-build`, `node-test`, `python-build`, `python-test`, `go-build`, `go-test` | Definitions over `run-build` with the script filled in. Gradle and Go are new (the worker's Gradle branches exited 1). The language version is the image's, not a param that picked among installed JDKs or ran nvm |
+| `static-java.sh`, `static-node.sh`, `static-python.sh`, `static-docker.sh`, `sonarqube.sh` | not carried over | All five were one thing: a SonarQube analysis against a server the operator runs, with the scanner downloaded at run time. `scan` does not replace it (it reads dependencies, not source). A Maven or Gradle project can run its Sonar plugin from `run-build` today |
+| `lint-helm.sh`, `package-helm.sh` | not carried over yet | `helm lint` and chart packaging; Helm is in `task-cicd`, so these are a small command there when wanted |
+| `selenium-*.sh`, `whitesource.sh` | not carried over | Needed a Sauce Labs account and a WhiteSource licence |
 
 Not here yet: building a container image (the worker used kaniko and `img`; which builder to
 stand behind is undecided), packaging and publishing Helm charts, copying cosign signatures with an
