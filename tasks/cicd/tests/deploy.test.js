@@ -14,7 +14,7 @@ for a in "$@"; do f="\${a#*=}"; case "$f" in */task-cicd-*) [ -f "$f" ] && echo 
 
 /** Records its arguments and the registry config it was pointed at; answers `digest`. */
 const CRANE = `echo "ARGS $@" >> "$FAKE_LOG"
-echo "CONFIG $(cat "$DOCKER_CONFIG/config.json") $(stat -f '%Lp' "$DOCKER_CONFIG/config.json" 2>/dev/null || stat -c '%a' "$DOCKER_CONFIG/config.json")" >> "$FAKE_LOG"
+echo "CONFIG $(cat "$DOCKER_CONFIG/config.json") $(stat -c '%a' "$DOCKER_CONFIG/config.json" 2>/dev/null || stat -f '%Lp' "$DOCKER_CONFIG/config.json")" >> "$FAKE_LOG"
 if [ "$1" = digest ]; then echo sha256:abababababababababababababababababababababababababababababababab; fi`;
 const DIGEST = "sha256:abababababababababababababababababababababababababababababababab";
 

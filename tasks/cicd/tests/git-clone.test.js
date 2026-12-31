@@ -223,7 +223,7 @@ test("an ssh key reaches ssh as a private file, with the host key pinned when kn
   const log = path.join(tmpDir(), "ssh.log");
   const bin = fakeBin({
     ssh: `echo "$@" >> "$FAKE_LOG"
-for a in "$@"; do if [ -f "$a" ]; then stat -f '%Lp' "$a" 2>/dev/null || stat -c '%a' "$a"; cat "$a"; fi; done >> "$FAKE_LOG"
+for a in "$@"; do if [ -f "$a" ]; then stat -c '%a' "$a" 2>/dev/null || stat -f '%Lp' "$a"; cat "$a"; fi; done >> "$FAKE_LOG"
 exit 255`,
   });
   const out = await runTask(
