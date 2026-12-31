@@ -1,0 +1,80 @@
+name: CI Task CICD
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - 'main'
+    tags:
+      - 'task-cicd@**'
+    paths:
+      - 'tasks/cicd/**'
+      - 'packages/core/**'
+      - '.github/workflows/ci-task-cicd.yml'
+      - '.github/workflows/ci-template.yml'
+  # The tests run on a pull request; nothing is built or published from one.
+  pull_request:
+    paths:
+      - 'tasks/cicd/**'
+      - 'packages/core/**'
+      - '.github/workflows/ci-task-cicd.yml'
+
+jobs:
+  # The commands driven through their environment, before any image is built from them.
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter @boomerang-io/task-cicd...
+      - run: pnpm --filter @boomerang-io/task-cicd test
+
+  # git-clone, copy-image, helm-upgrade and kubectl-apply.
+  call-template:
+    needs: test
+    if: github.event_name != 'pull_request'
+    uses: ./.github/workflows/ci-template.yml
+    with:
+      service: 'task-cicd'
+      dockerfile_path: 'tasks/cicd/Dockerfile'
+      context_path: '.'
+    secrets:
+      docker_username: ${{ secrets.DOCKERHUB_USERNAME }}
+      docker_password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+  # run-build: the same commands on the toolchain image, built from the same tag.
+  call-template-build:
+    needs: test
+    if: github.event_name != 'pull_request'
+    uses: ./.github/workflows/ci-template.yml
+    with:
+      service: 'task-cicd-build'
+      dockerfile_path: 'tasks/cicd/Dockerfile.build'
+      context_path: '.'
+    secrets:
+      docker_username: ${{ secrets.DOCKERHUB_USERNAME }}
+      docker_password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+  # scan: the same commands with the scanners and their databases.
+  call-template-scan:
+    needs: test
+    if: github.event_name != 'pull_request'
+    uses: ./.github/workflows/ci-template.yml
+    with:
+      service: 'task-cicd-scan'
+      dockerfile_path: 'tasks/cicd/Dockerfile.scan'
+      context_path: '.'
+      # About 5 GB with its databases: the runner's preinstalled toolchains make room for it, and
+      # its layers stay out of the repository's 10 GB build cache, which the other tasks share.
+      free_disk_space: true
+      build_cache: false
+    secrets:
+      docker_username: ${{ secrets.DOCKERHUB_USERNAME }}
+      docker_password: ${{ secrets.DOCKERHUB_TOKEN }}

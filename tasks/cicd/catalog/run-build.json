@@ -1,0 +1,154 @@
+{
+  "task": {
+    "name": "run-build",
+    "status": "active",
+    "verified": true,
+    "labels": {},
+    "annotations": {
+      "boomerang#io/generation": "4",
+      "boomerang#io/kind": "Task"
+    },
+    "creationDate": {
+      "$date": "2026-12-31T00:00:00Z"
+    },
+    "type": "template"
+  },
+  "revisions": [
+    {
+      "displayName": "Run Build",
+      "description": "Run a repository's own build, test or package commands in a directory of the run workspace, on an image with Node (npm, pnpm, yarn), a JDK with Maven and Gradle, Python and Go. With Fail on error off, the task succeeds either way and the succeeded result says how the script went. Extend the image for another toolchain.",
+      "category": "CI/CD",
+      "icon": "Terminal",
+      "version": 1,
+      "changelog": {
+        "reason": "First revision",
+        "date": {
+          "$date": "2026-12-31T00:00:00Z"
+        }
+      },
+      "spec": {
+        "params": [
+          {
+            "description": "",
+            "label": "Script",
+            "type": "texteditor::shell",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "script",
+            "defaultValue": "",
+            "required": true,
+            "helpertext": "The commands to run, for example npm ci && npm test. Stops at the first command that fails"
+          },
+          {
+            "description": "",
+            "label": "Directory",
+            "type": "text",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "path",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "Where to run, absolute or relative to /workspace. Blank is repository"
+          },
+          {
+            "description": "",
+            "label": "Shell",
+            "type": "text",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "shell",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "The shell that runs the script. Blank is /bin/bash"
+          },
+          {
+            "description": "",
+            "label": "Environment",
+            "type": "textarea",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "env",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "KEY=VALUE lines added to the script's environment"
+          },
+          {
+            "description": "",
+            "label": "Secret environment",
+            "type": "password",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "secretEnv",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "KEY=VALUE lines added to the script's environment and masked in its output, for a registry token or a repository password"
+          },
+          {
+            "description": "",
+            "label": "Timeout (seconds)",
+            "type": "number",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "timeoutSeconds",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "Stop the script, and what it started, after this long. Blank is 1800"
+          },
+          {
+            "description": "",
+            "label": "Fail on error",
+            "type": "boolean",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "failOnError",
+            "defaultValue": "true",
+            "required": false,
+            "helpertext": "Fail the task when the script fails or times out. Off, the task succeeds and the succeeded result is false"
+          },
+          {
+            "description": "",
+            "label": "Log file",
+            "type": "text",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "logFile",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "Also write the script's output to this file on the workspace, for a later task to read"
+          }
+        ],
+        "arguments": [],
+        "command": [
+          "run-build"
+        ],
+        "envs": null,
+        "image": "boomerangio/task-cicd-build:1.0.0",
+        "results": [
+          {
+            "description": "The script's exit code; 124 when it was stopped at the timeout",
+            "name": "exitCode"
+          },
+          {
+            "description": "true when the script exited 0, otherwise false",
+            "name": "succeeded"
+          },
+          {
+            "description": "true when the script was stopped at the timeout",
+            "name": "timedOut"
+          },
+          {
+            "description": "How long the script ran",
+            "name": "durationSeconds"
+          },
+          {
+            "description": "The absolute path of the log file, when Log file was given",
+            "name": "logFile"
+          }
+        ],
+        "script": null,
+        "workingDir": null
+      },
+      "parentRef": "run-build"
+    }
+  ]
+}

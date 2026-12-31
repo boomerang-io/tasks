@@ -1,0 +1,237 @@
+# Boomerang CI/CD Tasks
+
+The tasks a delivery workflow is built from: get the code, build it, know what is in it, promote
+the image, deploy it. They are the uplift of the Boomerang CICD worker
+([boomerang-io/worker.cicd](https://github.com/boomerang-io/worker.cicd)) onto the current task
+contract, and each stands on its own: a workflow uses the ones it needs.
+
+| Task | Command | Image | What it does |
+| --- | --- | --- | --- |
+| Git Clone | `git-clone` | `boomerangio/task-cicd` | One commit of a repository checked out on the run workspace, over HTTPS with a token or SSH with a key |
+| Run Build | `run-build` | `boomerangio/task-cicd-build` | The repository's own build, test or package commands, on an image with the toolchains |
+| Scan Dependencies | `scan` | `boomerangio/task-cicd-scan` | A CycloneDX SBOM, then known vulnerabilities, end-of-life components and malicious packages, offline |
+| Copy Container Image | `copy-image` | `boomerangio/task-cicd` | An image copied between registries with crane |
+| Helm Upgrade | `helm-upgrade` | `boomerangio/task-cicd` | A Helm release installed or upgraded |
+| Kubectl Apply | `kubectl-apply` | `boomerangio/task-cicd` | Manifests applied to a cluster |
+
+The param and result contract of each is its file in [`catalog/`](./catalog), which is what Flow
+seeds; this page is about how they behave.
+
+## How they fit together
+
+```
+git-clone ──► run-build ──► scan ──► copy-image ──► helm-upgrade | kubectl-apply
+   │              │           │
+   └── /workspace/repository ─┴── /workspace/scan/*.json
+```
+
+The tasks share nothing but the run workspace. `git-clone` writes the checkout to `repository`
+(any path param is absolute, or relative to `/workspace`), and `run-build` and `scan` read it from
+there by default, so a workflow that keeps the defaults has nothing to wire but the URL. Every image
+runs as user 2000, so what one task writes the next can change.
+
+All three images hold every command; a revision's `spec.image` picks the image with the tools its
+command needs. They are built from one tag, `task-cicd@<version>`.
+
+## The contract
+
+- Params arrive as `PARAM_<NAME>` environment variables with the names in `PARAM_NAMES`; results
+  go to `RESULTS_PATH`, one file per result or one JSON object, as `@boomerang-io/task-core` handles.
+- A task fails with a reason at the start of its last line - `REF_NOT_FOUND - ...`,
+  `SCRIPT_FAILED - ...` - that says what the workflow's author can change.
+- No param value is ever logged. Credentials are never program arguments: they reach git through a
+  credential helper, crane through a registry config, Helm on stdin and kubectl in a kubeconfig, each a
+  file only that run can read and gone when it exits. What a program prints is masked for them.
+- Programs are run without a shell, so a param is never parsed as one. The exception is the point
+  of `run-build`: its `script` is a script.
+
+## git-clone
+
+```yaml
+url: https://github.com/acme/app.git
+ref: $(params.commit)          # a branch, a tag, a commit id, or blank for the default branch
+token: $(params.githubToken)   # an installation token or a personal access token
+```
+
+- **Tokens are sent as Basic credentials**, `<username>:<token>`, with `x-access-token` as the
+  username unless `username` says otherwise. GitHub's git endpoint answers a GitHub App
+  installation token sent as `Authorization: Bearer` with "invalid credentials"; Basic is the form
+  that works for installation tokens, personal access tokens and GitLab (`oauth2`) alike. A public
+  repository is never sent the token at all: git offers credentials only when it is asked.
+- **The token stays out of the checkout.** It is not in the remote URL or `.git/config`, so a later
+  task that runs the repository's own code cannot read it, and it is offered only to the
+  repository's host, so a submodule elsewhere does not receive it. A task that pushes later brings
+  its own token.
+- **The ref asked for is the ref checked out.** A branch is checked out as that branch, tracking
+  `origin`; a tag or commit leaves HEAD detached and `branch` empty. A ref that does not exist fails
+  with `REF_NOT_FOUND` rather than leaving some other commit in its place.
+- **History is one commit deep** unless `depth` says otherwise (`0` is everything). A commit the
+  server will not serve by id - or an abbreviated id, which no server looks up - is found by
+  fetching the branches' full history.
+- **A rerun** on the same workspace finds the last attempt's checkout: set `clean: true` and it is
+  replaced; otherwise the task fails with `DESTINATION_NOT_EMPTY` rather than deleting something.
+- `pullRequest: 42` also fetches `refs/pull/42/head` (GitHub's and Gitea's name for it; GitLab's
+  is `refs/merge-requests/42/head`, which goes in `ref`). With no `ref` the pull request's head is
+  what is checked out; with one, the head commit of a pull request from a fork can be that `ref`.
+- **A token is not sent over `http://`** unless `allowHttpToken` is set, for a server with no TLS.
+- **`clean` deletes only inside the workspace**: never the workspace root, which other tasks'
+  files share, and never a directory elsewhere in the container.
+
+A `file://` URL clones from a path in the container, such as a mirror on the workspace.
+
+SSH: give `sshKey`, and `knownHosts` to pin the host's key; without it the key the host presents is
+accepted. An HTTP proxy is taken from `HTTPS_PROXY`; SSH through a proxy is not supported.
+
+## run-build
+
+```yaml
+script: |
+  npm ci
+  npm test
+  npm run build
+secretEnv: NPM_TOKEN=$(params.npmToken)
+failOnError: false             # the workflow branches on the `succeeded` result instead
+logFile: logs/build.log
+```
+
+The script runs under `bash -e` in `path` (default `repository`), with a time limit (default 1800
+seconds) after which it and everything it started are stopped and `exitCode` is 124. It sees the
+image's environment plus `env` and `secretEnv`, not the task's own params.
+
+The image has Node with npm, pnpm and yarn; JDK 21 with Maven and Gradle; Python 3.13 with pip; Go;
+git, make, gcc, curl and jq. The versions are the image's, so a tag of the image is a reproducible
+toolchain; a project that needs another one extends the image (see `Dockerfile.build`) and points
+its own revision at that.
+
+## scan
+
+```yaml
+path: repository
+rootDirectory: services/api    # optional: one component of a monorepo
+failOn: high                   # optional: gate on severity
+```
+
+One syft pass builds the SBOM; each scanner then reads that SBOM and a database baked into the
+image. No scan touches the network.
+
+| File in `outDir` (default `scan`) | From | Result counts |
+| --- | --- | --- |
+| `sbom.cdx.json` | syft | `components` (packages and the like, not the file entries syft adds), `digest` |
+| `vulnerabilities.json` | grype, as it reports | `vulnCritical`, `vulnHigh`, `vulnMedium`, `vulnLow` |
+| `eol.json` | endoflife.date data | `eolMatches`, `eolChecked` |
+| `osv.json` | osv-scanner, as it reports | `osvVulnerabilities` |
+| `malicious.json` | `osv.json` cut to `MAL-` advisories | `malicious` |
+
+- **Not run is not clean.** A scanner that fails - a database it cannot load, an SBOM it cannot
+  read - writes no file, leaves its counts empty and is named in `toolsNotRun` with the reason. The
+  task still succeeds, because the other scanners' findings are real; it fails only when there is
+  nothing to scan, or when `failOn` is set and grype could not answer.
+- **The SBOM is built from files, not from a build**, and the results say where that leaves a
+  gap. A lockfile gives the whole dependency tree. A `pom.xml` or a `requirements.txt` gives only
+  what is declared, so the dependencies those bring in are missing: `declaredOnly` names the
+  ecosystems (`maven`, `pypi`). A `package.json` or `build.gradle` with no lockfile beside or
+  above it gives nothing at all: `unreadManifests` names those (`npm`, `gradle`). With either set,
+  finding nothing in that ecosystem is not the same as it being clean. Committing the lockfile
+  closes the gap; the task does not run a build to resolve dependencies.
+- **`failOn` is about grype's severities only.** A malicious package or an OSV-only advisory does
+  not trip it; `failOnMalicious: true` fails the task on any `MAL-` match, and when osv could not
+  run to say.
+- **An ecosystem osv has no database for is named.** osv-scanner carries on past it and reports
+  what it found in the others, so `osvSkippedEcosystems` lists what was not checked (CRAN, say, or
+  an operating system's packages when an image's SBOM is given). When nothing else was found
+  either, osv-scanner gives up and the whole of osv is not run.
+- **Every finding is traceable to its data.** `grypeDb`, `eolDb` and `osvDb` are each
+  `{built, schema, checksum}` for the database that was read. The databases are as old as the
+  image: a newer database is a newer image.
+- **End of life** is matched against [endoflife.date](https://endoflife.date)'s published data: a
+  component is tied to a product by the package identifiers that data carries, to a release cycle
+  by its version, and reported when that cycle's end-of-life date has passed. Base images named by
+  `FROM` lines in the checkout's Dockerfiles (up to 20 of them, three directories deep) are checked
+  too. `eol.json` keeps the shape of xeol's
+  report - `{matches: [{Cycle, Artifact}]}` - which this replaces: xeol's database host has been
+  gone since November 2026 (xeol-io/xeol#607). A runtime named in no lockfile and no Dockerfile (a
+  Node version in `.nvmrc`, say) is not seen.
+- **Malicious packages** are OSV's `MAL-` advisories. OSV databases are baked for npm, PyPI, Maven,
+  Go, RubyGems, NuGet, crates.io, Packagist, Pub, Hex and GitHub Actions.
+
+`sbom: path/to/sbom.cdx.json` scans an SBOM made earlier instead of the checkout, for a rescan
+against a newer image's databases.
+
+## copy-image, helm-upgrade, kubectl-apply
+
+```yaml
+# copy-image
+source: build.example.com/team/app:1.2.3-rc.4
+destination: registry.example.com/prod/app:1.2.3
+additionalTags: 1.2, latest
+```
+
+```yaml
+# helm-upgrade
+release: api
+chart: acme/api                       # or oci://ghcr.io/acme/charts/api, or a chart on the workspace
+repoUrl: https://charts.example.com
+namespace: prod
+reuseValues: true
+set: image.tag=$(params.version)
+rollbackOnFailure: true
+```
+
+```yaml
+# kubectl-apply
+files: repository/k8s
+namespace: prod
+waitFor: deployment/api
+```
+
+`copy-image` resolves the source to its digest and copies by that digest, so what lands is what
+was resolved and `digest` is what was copied. Source and destination on the same registry share
+one set of credentials: a pull-only and a push-only account for one host cannot both be given.
+
+`helm-upgrade` passes each `set` line as `--set`, so Helm reads a comma or a brace in a value as a
+list: escape it (`a\,b`) or put the value in `values`.
+
+The two deploy tasks take the cluster the same way: `kubeconfig` as text, or `server` and `token`
+(https only, with `caCertificate`), or neither to act as the task pod's own service account.
+
+## What came from the CICD worker, and what did not
+
+| worker.cicd | Here | What changed |
+| --- | --- | --- |
+| `git clone` (`git-clone.sh`) | `git-clone` | SSH only before; HTTPS tokens now. Submodules and LFS are opt-in. The key is a private file, and the host key can be pinned |
+| `build java/node/python`, `jar`, `npm`, `wheel` and `test` (the `compile-*.sh`, `unit-*.sh`, `static-*.sh` scripts) | `run-build` | The scripts wrapped `mvn`, `gradle`, `npm` and `pip`; the command is now the repository's to give. Toolchains are in the image rather than installed by nvm and curl at run time |
+| `deploy containerRegistry` (`containerregistry.sh`) | `copy-image` | crane in place of skopeo (Wolfi's skopeo package carries critical findings; its crane does not). Whole image references; credentials in a private registry config, not arguments; TLS verified by default; every platform copied, digest unchanged |
+| `deploy helm`, `helmUpgrade` (`helm.sh`, `helm-upgrade.sh`) | `helm-upgrade` | Helm 3 and 4. Values files, `--set`, reuse-values, the wait for a pending release and rollback are kept; detecting the chart or release by listing the namespace is not |
+| `deploy kubernetes` (`kubernetes.sh`) | `kubectl-apply` | One apply for all files; manifests are no longer printed (they include Secrets); rollouts can be waited for |
+| - | `scan` | New: the worker's WhiteSource and SonarQube steps needed those products; this needs nothing but the image |
+
+Not here yet: building a container image (the worker used kaniko and `img`; which builder to
+stand behind is undecided), packaging and publishing Helm charts, copying cosign signatures with an
+image, and the worker's SonarQube, WhiteSource and Selenium steps, which a `run-build` script can
+run against a team's own server.
+
+## Rebuilding
+
+The base images are Wolfi's `latest` and its packages are not pinned, as for this repository's
+other task images: a rebuild picks up fixed packages, so two builds of one version are not
+byte-identical. `toolVersions` and the `*Db` results record what a given image actually ran with.
+
+## Developing
+
+```bash
+pnpm install          # at the repository root
+cd tasks/cicd
+npm test              # node --test: every command driven through its environment
+```
+
+The tests need `git` (they clone from local repositories, and from a local server that accepts only
+Basic credentials) and no network. The other tools - crane, helm, kubectl, the scanners - are
+stood in for by scripts that record how they were called.
+
+To build an image, from the repository root:
+
+```bash
+docker build -f tasks/cicd/Dockerfile       -t boomerangio/task-cicd:dev .
+docker build -f tasks/cicd/Dockerfile.build -t boomerangio/task-cicd-build:dev .
+docker build -f tasks/cicd/Dockerfile.scan  -t boomerangio/task-cicd-scan:dev .   # downloads ~5 GB of databases
+```

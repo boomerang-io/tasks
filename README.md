@@ -32,6 +32,8 @@ There are a number of tasks that are used by Boomerang Flow, including SendGrid,
 
 Generally the tasks will run using the Task CLI, however they can be any container that can run as a Kubernetes Job or Tekton Task, i.e.  short lived and single execution focus.
 
+The CI/CD tasks - git clone, run build, dependency scan, copy image, Helm upgrade and kubectl apply - are in [`./tasks/cicd`](./tasks/cicd/README.md); they are the uplift of the Boomerang CICD worker.
+
 These are all located in the [`./tasks` folder](./tasks). To learn more about Tasks, please refer to the [README](./tasks/README.md).
 
 ## Contributing
