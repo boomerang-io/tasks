@@ -12,6 +12,7 @@ import {
   asList,
   exec,
   isSet,
+  listResult,
   log,
   readParams,
   reasonFrom,
@@ -201,7 +202,7 @@ export async function run() {
   await setResults({
     digest: push ? digest : "",
     image: push ? `${repositoryOf(image)}@${digest}` : "",
-    destinations: JSON.stringify(push ? names : []),
+    destinations: listResult(push ? names : []),
     pushed: push,
     attestations: [sbom ? "sbom" : "", provenance !== "none" ? `provenance:${provenance}` : ""].filter(Boolean).join(","),
     durationSeconds: Math.round((Date.now() - started) / 1000),

@@ -6,6 +6,7 @@ import {
   asList,
   exec,
   isSet,
+  listResult,
   log,
   readParams,
   reasonFrom,
@@ -68,7 +69,7 @@ export async function run() {
     .filter((line) => line !== "");
 
   // Written before any wait: what was applied was applied, whether or not it then rolls out.
-  await setResults({ count: resources.length, resources: JSON.stringify(fitted(resources)) });
+  await setResults({ count: resources.length, resources: listResult(resources) });
 
   if (dryRun === "none") {
     for (const resource of waitFor) {
@@ -80,16 +81,4 @@ export async function run() {
     }
   }
   log.good(`${dryRun === "none" ? "Applied" : `Dry run (${dryRun}) of`} ${resources.length} resources`);
-}
-
-/** As many names as fit a result: a task's results share a few kilobytes between them. */
-function fitted(names, budget = 2048) {
-  const kept = [];
-  let used = 2;
-  for (const name of names) {
-    used += name.length + 3;
-    if (used > budget) break;
-    kept.push(name);
-  }
-  return kept;
 }

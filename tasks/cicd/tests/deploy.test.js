@@ -3,6 +3,7 @@ import fs from "fs";
 import path from "path";
 import { test } from "node:test";
 import { fakeBin, runTask, tmpDir } from "./helpers.js";
+import { listResult } from "../lib/task.js";
 
 const logFile = () => path.join(tmpDir(), "calls.log");
 /** Records its arguments, and the contents of any file an argument or KUBECONFIG names. */
@@ -259,4 +260,19 @@ test("helm-upgrade failures have reasons the author can act on", async () => {
   const masked = await runTask("helm-upgrade", { release: "api", chart: "oci://ghcr.io/acme/api", set: "db.password=s3cr3t-db" }, { fakeBin: fakeBin({ helm: echoing }), env });
   assert.equal(masked.code, 1);
   assert.ok(!masked.stderr.includes("s3cr3t-db") && masked.stderr.includes("****"));
+});
+
+test("a list result keeps what fits once encoded, so a long list cannot lose every result", () => {
+  assert.equal(listResult(["a/b:1", "a/b:2"]), '["a/b:1","a/b:2"]');
+  assert.equal(listResult([]), "[]");
+  // Forty tags of a long repository are over any budget raw; what is kept is a whole, valid list
+  // from the first item, and its size as it travels (quotes escaped) is inside the budget.
+  const many = Array.from({ length: 40 }, (_, i) => `registry.example.com/${"team/".repeat(30)}app:tag-${i}`);
+  const kept = JSON.parse(listResult(many));
+  assert.ok(kept.length > 0 && kept.length < many.length);
+  assert.deepEqual(kept, many.slice(0, kept.length));
+  assert.ok(Buffer.byteLength(JSON.stringify(listResult(many))) <= 2048);
+  // Quotes and backslashes cost two bytes each on the way: counted, not assumed away.
+  const quoted = Array.from({ length: 300 }, (_, i) => `n"${i}\\`);
+  assert.ok(Buffer.byteLength(JSON.stringify(listResult(quoted))) <= 2048);
 });
