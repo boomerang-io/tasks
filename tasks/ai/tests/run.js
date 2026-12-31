@@ -175,6 +175,10 @@ async function runCase(file) {
     problems.push(`results: could not read: ${e.message}`);
   }
   if (expect.results) matches(expect.results, results, "results", problems);
+  if (expect.resultsBytesBelow !== undefined) {
+    const { size } = fs.statSync(resultsPath);
+    if (size >= expect.resultsBytesBelow) problems.push(`results: expected fewer than ${expect.resultsBytesBelow} bytes written, got ${size}`);
+  }
   if (expect.resultKeys) {
     const keys = Object.keys(results).sort().join(",");
     if (keys !== [...expect.resultKeys].sort().join(",")) problems.push(`result keys: expected ${expect.resultKeys.sort().join(",")}, got ${keys}`);

@@ -223,34 +223,60 @@ export function stripThink(text) {
 }
 
 /**
+ * The bytes a value takes in the results Kubernetes carries. They are JSON, so a quote, a backslash
+ * or a newline takes two and a control character six; Tekton's entrypoint also writes <, > and & as
+ * six. Counted at the dearer rate, which holds for both executors.
+ */
+function encodedBytes(text) {
+  return Buffer.byteLength(JSON.stringify(text)) - 2 + 5 * (text.match(/[<>&]/g)?.length ?? 0);
+}
+
+/**
+ * The reply as results: `output`, and `outputPath` where outputFile holds it. RESULTS_MAX_BYTES (the
+ * values budget Flow sets, from 5.0.2) is what every value together may take once encoded.
+ *
+ * - It fits: `output` carries it, with or without a file.
+ * - It does not, and a file holds it: `output` is empty and the file is the one copy. A piece of a
+ *   JSON reply is no use downstream, and going over the limit loses every result of the task.
+ * - It does not, and there is no file: `output` is cut at a character boundary, with a warning.
+ */
+export function outputResults(output, others, outputPath = "", budget = process.env.RESULTS_MAX_BYTES) {
+  const max = Number.parseInt(budget ?? "", 10);
+  if (!Number.isInteger(max) || max <= 0) {
+    return { output, outputPath };
+  }
+  const used = Object.values({ ...others, outputPath }).reduce((sum, v) => sum + encodedBytes(String(v ?? "")), 0);
+  // One byte under: a termination message of exactly the limit cannot be told from one cut at it.
+  const room = Math.max(0, max - used - 1);
+  const size = encodedBytes(output);
+  if (size <= room) {
+    return { output, outputPath };
+  }
+  if (outputPath) {
+    log.sys(`output takes ${size} bytes as a result and there is room for ${room}, so it is in ${outputPath} only`);
+    return { output: "", outputPath };
+  }
+  let kept = 0;
+  let end = 0;
+  for (const character of output) {
+    kept += encodedBytes(character);
+    if (kept > room) {
+      break;
+    }
+    end += character.length;
+  }
+  log.warn(
+    `output takes ${size} bytes as a result; RESULTS_MAX_BYTES=${max} leaves it ${room}, so the output result is cut there. ` +
+      "Set outputFile to keep all of it.",
+  );
+  return { output: output.slice(0, end), outputPath };
+}
+
+/**
  * The output result from the model's final content. Under responseFormat=json a think block and a
  * code fence are stripped, the rest must parse as JSON and, with jsonSchema, match it; the bare
  * JSON is what goes downstream. Under text the content goes through as it came.
  */
-/**
- * The output as a result: whole, unless RESULTS_MAX_BYTES (the values budget Flow sets, from 5.0.2)
- * leaves it less room than it needs beside the other results. Then it is cut at a character
- * boundary with a warning; outputFile, when set, still holds all of it.
- */
-export function fitOutput(output, others, budget = process.env.RESULTS_MAX_BYTES) {
-  const max = Number.parseInt(budget ?? "", 10);
-  if (!Number.isInteger(max) || max <= 0) {
-    return output;
-  }
-  const used = Object.values(others).reduce((sum, v) => sum + Buffer.byteLength(String(v ?? "")), 0);
-  const room = Math.max(0, max - used);
-  if (Buffer.byteLength(output) <= room) {
-    return output;
-  }
-  // toString drops a multi-byte character the byte cut splits.
-  const cut = Buffer.from(output).subarray(0, room).toString("utf8").replace(/\uFFFD$/, "");
-  log.warn(
-    `output is ${Buffer.byteLength(output)} bytes; RESULTS_MAX_BYTES=${max} leaves it ${room}, so the output result is cut there. ` +
-      "Set outputFile to keep all of it.",
-  );
-  return cut;
-}
-
 export function finalizeOutput(content, sampling) {
   if (sampling.responseFormat !== "json") {
     return content;

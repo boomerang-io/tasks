@@ -60,6 +60,7 @@ No network and no image build. Needs `node` with this package's dependencies ins
 | `results` | result name to expected value, as text; a partial match, other results may exist |
 | `resultKeys` | the exact set of results written |
 | `noResults` | result names that must not have been written |
+| `resultsBytesBelow` | on the `file` channel, a size the file of results must stay under (4096 is what Kubernetes keeps) |
 | `stdout`, `stderr` | substrings that must appear |
 | `stdoutNot`, `stderrNot` | substrings that must not appear (a token, for one) |
 | `requestCount` | how many requests the endpoint received |

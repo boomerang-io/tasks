@@ -1,0 +1,51 @@
+{
+  "description": "Without outputFile the cut is measured as the results are encoded: a JSON reply, two bytes a quote, stays under the 4096-byte termination message with every other result intact",
+  "command": "prompt",
+  "params": {
+    "endpoint": "${PROVIDER}",
+    "token": "sk-test-do-not-log-me",
+    "model": "gpt-4o-mini",
+    "prompt": "Say a lot."
+  },
+  "env": {
+    "RESULTS_MAX_BYTES": "3926"
+  },
+  "provider": [
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-1",
+        "model": "gpt-4o-mini-2024-07-18",
+        "choices": [
+          {
+            "index": 0,
+            "finish_reason": "stop",
+            "message": {
+              "role": "assistant",
+              "content": "{\"applied\":[{\"name\":\"package-0\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-1\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-2\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-3\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-4\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-5\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-6\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-7\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-8\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-9\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-10\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-11\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-12\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-13\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-14\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-15\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-16\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-17\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-18\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-19\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-20\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-21\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-22\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-23\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-24\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-25\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-26\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-27\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-28\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-29\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-30\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-31\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-32\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-33\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-34\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-35\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-36\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-37\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-38\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-39\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-40\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-41\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-42\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-43\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-44\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-45\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-46\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-47\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-48\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"},{\"name\":\"package-49\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"Clears \\\"GHSA-aaaa-bbbb-cccc\\\" <high> 🙂\"}]}"
+            }
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 10,
+          "completion_tokens": 5,
+          "total_tokens": 15
+        }
+      }
+    }
+  ],
+  "expect": {
+    "exit": 0,
+    "results": {
+      "output": "$contains:{\"applied\":[{\"name\":\"package-0\"",
+      "outputPath": "",
+      "totalTokens": "15"
+    },
+    "resultsBytesBelow": 4096,
+    "stdout": [
+      "RESULTS_MAX_BYTES=3926",
+      "so the output result is cut there"
+    ]
+  },
+  "resultsChannel": "file"
+}

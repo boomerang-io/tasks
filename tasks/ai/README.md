@@ -108,7 +108,7 @@ A path param is used as given when absolute and resolved against `/workspace` wh
 | `images` | no | Comma-separated images attached to the last user message after its text, in order. A workspace path is checked against `maxImageBytes`, typed from its first bytes (PNG, JPEG, GIF, WEBP; the file name is not trusted) and sent as a `data:` URL; an `https` URL is passed through for the provider to fetch. Any other scheme (`http:`, `data:`, `file:`) is `INVALID_PARAM`, so an image never travels inside a param. Needs a vision-capable model. A URL containing a comma encodes it as `%2C` |
 | `imageDetail` | no | `low`, `high` or `auto`, sent as `image_url.detail` on each image from `images` only when set. Set with no images, it is a warning and is ignored |
 | `maxImageBytes` | no | Largest workspace image, in bytes (default 5242880). A larger file is `FILE_TOO_LARGE`, never resized or skipped. Not sent; URLs are not checked, since the image never fetches them |
-| `outputFile` | no | A workspace path to write the full `output` to, for a following `uploadartifact` node; `output` still carries it up to the results cap |
+| `outputFile` | no | A workspace path to write the full reply to, for the next node to read or an `uploadartifact` node to keep. `output` carries the reply too when it fits in a result, and is empty when it does not |
 
 Exactly one of `prompt`, `promptFile`, `messages`, `messagesFile` must be given per kind: none is
 `MISSING_PARAM`, `prompt` with `promptFile` or `messages` with `messagesFile` is `INVALID_PARAM`.
@@ -196,7 +196,8 @@ same command on `boomerangio/task-ai-coding`, which adds the toolchains a build 
 
 | Result | Source | Empty when |
 | --- | --- | --- |
-| `output` | the reply text, or the bare JSON string under `responseFormat=json` | never |
+| `output` | the reply text, or the bare JSON string under `responseFormat=json` | it is too large for a result and `outputFile` holds it |
+| `outputPath` | the absolute path of the file `outputFile` named | `outputFile` is not set |
 | `finishReason` | `choices[0].finish_reason` of the final turn | not reported |
 | `model` | `model` as served, which may be more specific than the one asked for | not reported |
 | `promptTokens` | `usage.prompt_tokens`, summed over turns | — (`0`) |
@@ -209,8 +210,10 @@ same command on `boomerangio/task-ai-coding`, which adds the toolchains a build 
 | `toolCalls` | `ai-agent` only: tool calls made | — |
 
 When `RESULTS_MAX_BYTES` is set (Flow 5.0.2 and later set it to the values budget of the declared
-results), `output` is cut to the room the other results leave, at a character boundary, with a
-warning; `outputFile` still receives all of it.
+results), the results are kept under it as they are encoded: a quote, a backslash or a newline takes
+two bytes there, so a JSON reply is larger as a result than as text. A reply that does not fit in the
+room the other results leave is in `outputFile` only, with `output` empty and `outputPath` naming the
+file. Without `outputFile`, `output` is cut to that room at a character boundary, with a warning.
 
 Every declared result is always written, the optional counters as an empty string when the endpoint
 does not report them, so a results parser that filters by declared name always finds them.
@@ -223,9 +226,10 @@ Both result channels are handled from the one image:
 | a file (`/dev/termination-log`) | Kubernetes Jobs | one compact JSON object |
 
 `RESULTS_PATH` defaults to `/tekton/results` when the executor does not set it. All results
-together must not exceed 4096 bytes on Kubernetes — the native cap of the termination-message file
-— so a long completion will exceed it. Nothing truncates the answer to fit. For long output, use
-`outputFile` and hand the file to a following `uploadartifact` node, or lower `maxTokens`.
+together must stay under 4096 bytes on Kubernetes, the native cap of the termination-message file.
+Going over it loses every result of the task, not only the long one. A platform that does not set
+`RESULTS_MAX_BYTES` gets the reply as it came, so there a long one can still go over. For long
+output, set `outputFile` and read the file in the next node, or lower `maxTokens`.
 
 ## Failure
 
@@ -323,7 +327,7 @@ It is a base to extend. A team whose build needs something else adds it in its o
 points its `ai-coding-agent` revision at it:
 
 ```dockerfile
-FROM boomerangio/task-ai-coding:2.2.0
+FROM boomerangio/task-ai-coding:2.3.0
 USER root
 RUN apk add --no-cache rust
 USER 2000
