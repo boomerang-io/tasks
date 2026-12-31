@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "fs";
 import path from "path";
 import { test } from "node:test";
-import { runTask, tmpDir } from "./helpers.js";
+import { fakeBin, runTask, tmpDir } from "./helpers.js";
 
 function workspaceWithRepo() {
   const workspace = tmpDir();
@@ -90,4 +90,31 @@ test("a missing directory, a missing script and a bad env line are the author's 
   const badEnv = await runTask("run-build", { script: "true", secretEnv: "not a pair with-secret" }, { workspace: workspaceWithRepo() });
   assert.match(badEnv.stderr, /INVALID_PARAM/);
   assert.ok(!badEnv.stderr.includes("with-secret"));
+});
+
+test("a preset runs its own script when Script is blank, however blank, and a given Script replaces it", async () => {
+  // go-build's own script is `go build ./...`; a stand-in go records how it was called.
+  const calls = path.join(tmpDir(), "calls.log");
+  const bin = fakeBin({ go: `echo "go $@" >> "${calls}"` });
+  const options = () => ({ workspace: workspaceWithRepo(), fakeBin: bin });
+
+  const untouched = await runTask("go-build", {}, options());
+  assert.equal(untouched.code, 0, untouched.stderr);
+  assert.match(untouched.stdout, /Running go-build's own script:\ngo build \.\/\.\.\./);
+  // A node saved with an empty Script, as an editor leaves it, still runs the preset.
+  const empty = await runTask("go-build", { script: "" }, options());
+  assert.equal(empty.code, 0, empty.stderr);
+  const spaces = await runTask("go-test", { script: "  \n" }, options());
+  assert.equal(spaces.code, 0, spaces.stderr);
+  assert.deepEqual(fs.readFileSync(calls, "utf8").trim().split("\n"), ["go build ./...", "go build ./...", "go vet ./...", "go test ./..."]);
+
+  const given = await runTask("go-build", { script: "echo my-own-build" }, options());
+  assert.equal(given.code, 0, given.stderr);
+  assert.match(given.stdout, /my-own-build/);
+  assert.match(given.stdout, /in place of go-build's own/);
+  assert.equal(fs.readFileSync(calls, "utf8").trim().split("\n").length, 4, "the preset's script did not run");
+
+  // run-build itself has no script of its own: blank is still an error there.
+  const plain = await runTask("run-build", { script: "" }, options());
+  assert.match(plain.stderr, /MISSING_PARAM/);
 });

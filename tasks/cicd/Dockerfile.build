@@ -33,42 +33,31 @@ RUN pnpm --filter @boomerang-io/task-cicd deploy --prod /out
 # ---- runtime: wolfi with the toolchains ----
 FROM cgr.dev/chainguard/wolfi-base:latest
 
-# The JDK's default is openjdk-21-default-jdk, not -default-jvm: that one depends on the JRE
-# package, whose module image replaces the JDK's and leaves a javac that cannot start.
-# Node with npm, pnpm and yarn; a JDK with Maven and Gradle; Python with pip; Go; and what a build
-# script expects to find: bash, git, make and a C compiler, curl, jq and the usual file utilities (tar is busybox's).
-RUN apk upgrade --no-cache \
-    && apk add --no-cache \
-        nodejs npm pnpm yarn \
-        openjdk-21 openjdk-21-default-jdk maven gradle \
-        python-3.13 py3.13-pip \
-        go \
-        bash git git-lfs openssh-client make gcc glibc-dev curl jq coreutils findutils grep sed gzip unzip zip \
-        ca-certificates-bundle
+# The toolchain is defined once, in images/toolchain, for this image and tasks/ai/Dockerfile.coding:
+# Node with npm, pnpm and yarn; a JDK with Maven and Gradle; Python with pip; Go; and bash, git,
+# make, a C compiler, curl, jq and the usual file utilities. It also creates the user, 2000, with
+# a home the toolchains' caches can write to.
+RUN --mount=type=bind,source=images/toolchain,target=/toolchain sh /toolchain/install.sh
 
+# >>> toolchain-env: identical in tasks/cicd/Dockerfile.build and tasks/ai/Dockerfile.coding
 ENV JAVA_HOME=/usr/lib/jvm/default-jvm \
+    HOME=/home/flow \
     GOPATH=/home/flow/go \
     GOCACHE=/home/flow/.cache/go-build \
     PATH=/home/flow/go/bin:$PATH
-
-# The checkout on the run workspace may have been written by another task's user; a build that
-# asks git about it (a version from `git describe`, a changed-files list) must not be refused.
-RUN git config --system --add safe.directory '*'
+# <<< toolchain-env
 
 WORKDIR /opt/boomerang
 COPY --from=deps /out ./
 
-# The dispatcher sets the container command to a bare name, so each command is on PATH. wolfi-base
-# ships no /usr/local/bin, hence /usr/bin; node resolves the link, so node_modules is still found.
-RUN for c in git-clone run-build scan copy-image helm-upgrade kubectl-apply; do \
-      chmod +x /opt/boomerang/bin/$c.js && ln -s /opt/boomerang/bin/$c.js /usr/bin/$c; \
+# The dispatcher sets the container command to a bare name, so each command is on PATH: run-build,
+# the build and test presets that are run-build with a script of their own, and the rest of the
+# package. wolfi-base ships no /usr/local/bin, hence /usr/bin; node resolves the link, so
+# node_modules is still found.
+RUN for f in /opt/boomerang/bin/*.js; do \
+      chmod +x "$f" && ln -s "$f" "/usr/bin/$(basename "$f" .js)"; \
     done
 
-# Non-root. 2000 is the numeric user the Flow service images and the other task images run as, so
-# a checkout one task writes to the run workspace is one the next can read and change.
-RUN addgroup -g 2000 flow \
-    && adduser -D -u 2000 -G flow -h /home/flow flow
-ENV HOME=/home/flow
 USER 2000
 
 CMD ["run-build"]

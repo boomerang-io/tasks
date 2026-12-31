@@ -10,6 +10,7 @@ on:
     paths:
       - 'tasks/cicd/**'
       - 'packages/core/**'
+      - 'images/toolchain/**'
       - '.github/workflows/ci-task-cicd.yml'
       - '.github/workflows/ci-template.yml'
   # The tests run on a pull request; nothing is built or published from one.
@@ -17,6 +18,9 @@ on:
     paths:
       - 'tasks/cicd/**'
       - 'packages/core/**'
+      # The toolchain is shared with task-ai-coding, and the test that holds the two together is here.
+      - 'images/toolchain/**'
+      - 'tasks/ai/Dockerfile.coding'
       - '.github/workflows/ci-task-cicd.yml'
 
 jobs:
@@ -75,6 +79,19 @@ jobs:
       # its layers stay out of the repository's 10 GB build cache, which the other tasks share.
       free_disk_space: true
       build_cache: false
+    secrets:
+      docker_username: ${{ secrets.DOCKERHUB_USERNAME }}
+      docker_password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+  # The image for build-image: BuildKit, RootlessKit and the id-mapping helpers.
+  call-template-image:
+    needs: test
+    if: github.event_name != 'pull_request'
+    uses: ./.github/workflows/ci-template.yml
+    with:
+      service: 'task-cicd-image'
+      dockerfile_path: 'tasks/cicd/Dockerfile.image'
+      context_path: '.'
     secrets:
       docker_username: ${{ secrets.DOCKERHUB_USERNAME }}
       docker_password: ${{ secrets.DOCKERHUB_TOKEN }}
