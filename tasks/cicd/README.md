@@ -155,7 +155,57 @@ failOn: high                   # optional: gate on severity
 ```
 
 One syft pass builds the SBOM; each scanner then reads that SBOM and a database baked into the
-image. No scan touches the network.
+image. Scanning a checkout or an SBOM touches no network; scanning an image reads it from its
+registry and nothing else.
+
+What is scanned is one of three things, and `source` says which:
+
+```yaml
+# a checkout (the default)
+path: repository
+```
+```yaml
+# the image that was pushed, by the digest build-image reported
+image: registry.example.com/team/app@$(tasks.build.results.digest)
+username: $(params.registryUser)
+password: $(params.registryPassword)
+```
+```yaml
+# an SBOM made elsewhere: CycloneDX or SPDX JSON
+sbom: sbom/app-image.spdx.json
+vex: repository/security/app.openvex.json
+```
+
+- **An image is scanned from the registry**, by syft, with no daemon and nothing run. Give it by
+  digest and what is scanned is exactly what was pushed; `imageDigest` records it either way.
+  `platform` picks one platform of a multi-platform image. The credential is in a registry config
+  only this run can read. Dockerfile base images and missing lockfiles are things of a checkout,
+  so `unreadManifests` is empty for an image. `tlsVerify: false` accepts an unverified
+  certificate, and plain HTTP only when no password is given.
+- **For an image's operating-system packages, grype is the one answering.** The OSV databases in
+  the scan image are for language ecosystems (npm, PyPI, Maven, Go and the rest), so the OSV pass
+  and the malicious-package check cover an image's language packages only, and
+  `osvSkippedEcosystems` names the distribution (Alpine, Debian, ...) it did not read.
+- **An SPDX SBOM is converted to CycloneDX** (`syft convert`) and that is what is scanned and kept
+  as `sbom.cdx.json`. It is not read as it stands: the counts and the end-of-life check read
+  CycloneDX components, and an SPDX document read that way has none, which would look clean. A
+  document that is neither format is refused. The conversion keeps package URLs, which is what
+  the scanners match on; it does not keep which file each package was found in, so `declaredOnly`
+  is not assessed for an SPDX SBOM.
+- **Checked against a real daily check.** Three image SBOMs in SPDX from a released product were
+  scanned with that product's OpenVEX file and compared with its own grype and osv-scanner run of
+  the day before. Every vulnerability match that run reported was found here; the handful extra
+  were all from the database being a day newer. Every one of the 202 VEX statements suppressed
+  its match, and the OSV counts were the same. One thing that comparison found is handled:
+  offline, osv-scanner cannot compare the Go standard library's version as syft writes it
+  (`go1.27.5`) and reports every advisory it has ever had, so it is given that version as
+  `1.27.5`.
+- **`vex` takes OpenVEX documents**: a team's statements that a vulnerability does not affect a
+  product, or is fixed. grype leaves those matches out of the counts, `vexSuppressed` says how
+  many, the log names them, and they stay in `vulnerabilities.json` under `ignoredMatches`, so a
+  suppression is always visible. A statement matches by the package URL of the affected package
+  as its product. VEX applies to grype's findings only: `osv.json` and `malicious.json` are not
+  filtered, and a malicious-package match cannot be suppressed.
 
 | File in `outDir` (default `scan`) | From | Result counts |
 | --- | --- | --- |
@@ -231,6 +281,16 @@ what `copy-image` and a deploy should be given. Every tag is the one manifest.
 - **`push: false`** builds and discards: a check that the Dockerfile builds, on a pull request.
 - **`tlsVerify: false`** reaches the push and the cache only. A base image on a registry with no
   TLS or a self-signed certificate is not covered: the in-pod daemon has no setting for it here.
+- **`sbom: true` and `provenance: min` or `max`** have BuildKit attach an SBOM of what it built
+  and a statement of how it was built to the image it pushes; `attestations` says what was
+  attached, and the pushed digest is then that of an index holding the image and its
+  attestations. The SBOM is written by a scanner image the builder pulls at build time,
+  `docker/buildkit-syft-scanner` from Docker Hub: a cluster that cannot reach Docker Hub mirrors
+  it and names the mirror in `sbomGenerator`, or the build fails at that step. That image is run
+  over everything the build produced, so name it by digest (`name@sha256:...`) where you can; the
+  default is a tag. `max` provenance
+  records build arguments, which is one more reason a secret is never one. These are unsigned:
+  they say what the builder saw, and anyone who can push to the repository can replace them.
 - **`cache`** reads and writes the layer cache at a registry reference. Without it every build
   starts cold, since the builder's disk is the pod's and goes with it.
 
@@ -292,6 +352,24 @@ off, it is refused as described; and with `buildkitHost` it builds from a contai
 default profile, privilege escalation off and every capability dropped. Not tried: AppArmor, a
 real Kubernetes pod, and a daemon that requires a client certificate (the certificate params are
 covered by the unit tests only).
+
+## Build, then know what was pushed
+
+```
+build-image (sbom, provenance) ──► scan (image: repo@digest) ──► copy-image ──► deploy
+```
+
+`build-image` reports the digest it pushed, and `scan` given `image: repository@digest` reads
+that same image back from the registry, so the SBOM and every finding are of what will run, not
+of the checkout it was built from. Add `failOnMalicious: true` to stop a release on a malicious
+package, and `vex` for what the team has assessed. Scanning the checkout as well, before the
+build, catches a malicious dependency before its install scripts run in a build step.
+
+Two things this does not do yet. Nothing is signed: there is no task to sign an image, attach a
+signed SBOM attestation, or verify one, because a task pod has no identity to sign with and how
+it should get one is a decision for the installation. And the scan answers from the databases
+baked into its image, so a daily re-scan of a released image finds new advisories only as often
+as that image is rebuilt.
 
 ## copy-image, helm-upgrade, kubectl-apply
 

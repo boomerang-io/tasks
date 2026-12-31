@@ -156,6 +156,109 @@ test("an SBOM given to the task is scanned without syft", async () => {
   assert.ok(!fs.readFileSync(log, "utf8").includes("syft"));
 });
 
+test("an SPDX SBOM is converted and scanned, never read as an SBOM with nothing in it", async () => {
+  const { workspace, env, log } = setup();
+  fs.writeFileSync(path.join(workspace, "image.spdx.json"), JSON.stringify({ spdxVersion: "SPDX-2.3", packages: [{ name: "log4j-core" }] }));
+  const out = await runTask("scan", { sbom: "image.spdx.json" }, { workspace, env, fakeBin: scanners() });
+  assert.equal(out.code, 0, out.stderr);
+  assert.equal(out.results.source, "sbom-spdx");
+  // The stand-in syft writes the three-component SBOM: the counts are of the converted document.
+  assert.equal(out.results.components, "3");
+  assert.equal(out.results.eolMatches, "1");
+  assert.equal(out.results.toolsRan, "syft,grype,eol,osv");
+  assert.ok(fs.readFileSync(log, "utf8").includes(`syft convert ${path.join(workspace, "image.spdx.json")} -o cyclonedx-json=`));
+  assert.deepEqual(read(workspace, "sbom.cdx.json"), SBOM);
+  assert.ok(!fs.existsSync(path.join(workspace, "scan", "sbom.converting.json")));
+
+  // Without syft to convert it, the task fails; it does not carry on with an empty SBOM.
+  const noSyft = await runTask("scan", { sbom: "image.spdx.json" }, { workspace, env, fakeBin: scanners({ syft: "echo 'unsupported' >&2; exit 1" }) });
+  assert.equal(noSyft.code, 1);
+  assert.match(noSyft.stderr, /SBOM_FAILED - syft could not convert/);
+  // A document that is neither format is refused.
+  fs.writeFileSync(path.join(workspace, "other.json"), JSON.stringify({ hello: "world" }));
+  const other = await runTask("scan", { sbom: "other.json" }, { workspace, env, fakeBin: scanners() });
+  assert.match(other.stderr, /NOTHING_TO_SCAN - sbom is neither a CycloneDX nor an SPDX/);
+  fs.writeFileSync(path.join(workspace, "stored.cdx.json"), JSON.stringify(SBOM));
+  const cdx = await runTask("scan", { sbom: "stored.cdx.json" }, { workspace, env, fakeBin: scanners() });
+  assert.equal(cdx.results.source, "sbom-cyclonedx");
+});
+
+test("an image is scanned from its registry, with its credential in a private config", async () => {
+  const { workspace, env, log } = setup();
+  const digest = `sha256:${"ef".repeat(32)}`;
+  const imageSbom = { ...SBOM, metadata: { component: { type: "container", name: "registry.example.com/team/app", version: digest } } };
+  const syft = `echo "syft $@" >> "$FAKE_LOG"
+echo "CONFIG $(cat "$DOCKER_CONFIG/config.json") $(stat -c '%a' "$DOCKER_CONFIG/config.json" 2>/dev/null || stat -f '%Lp' "$DOCKER_CONFIG/config.json") insecure=$SYFT_REGISTRY_INSECURE_USE_HTTP" >> "$FAKE_LOG"
+for a in "$@"; do case "$a" in cyclonedx-json=*) printf '%s' '${JSON.stringify(imageSbom)}' > "\${a#cyclonedx-json=}";; esac; done`;
+  const ref = `registry.example.com/team/app@sha256:${"12".repeat(32)}`;
+  const out = await runTask("scan", { image: ref, username: "puller", password: "pu11-pa55word", platform: "linux/amd64" }, { workspace, env, fakeBin: scanners({ syft }) });
+  assert.equal(out.code, 0, out.stderr);
+  assert.equal(out.results.source, "image");
+  assert.equal(out.results.imageDigest, digest);
+  assert.equal(out.results.toolsRan, "syft,grype,eol,osv");
+  // No checkout was read: nothing is said about manifests, and no base image is looked for.
+  assert.equal(out.results.unreadManifests, "");
+  const calls = fs.readFileSync(log, "utf8");
+  assert.ok(calls.includes(`syft registry:${ref} --platform linux/amd64 -o cyclonedx-json=`));
+  const config = /^CONFIG (\{.*\}) (\d+) insecure=(.*)$/m.exec(calls);
+  assert.deepEqual(JSON.parse(config[1]), { auths: { "registry.example.com": { auth: Buffer.from("puller:pu11-pa55word").toString("base64") } } });
+  assert.equal(config[2], "600");
+  assert.equal(config[3], "", "TLS is verified unless a param says otherwise");
+  assert.ok(!calls.replace(config[0], "").includes("pa55word") && !(out.stdout + out.stderr).includes("pa55word"));
+
+  for (const [params, reason] of [
+    [{ image: "a/b:1", sbom: "x.json" }, /INVALID_PARAM - image and sbom/],
+    [{ image: "a/b:1; id" }, /INVALID_PARAM - image must be an image reference/],
+    [{ image: "a/b:1", platform: "amd64" }, /INVALID_PARAM - platform/],
+    [{ image: "a/b:1", username: "u" }, /MISSING_PARAM - username and password/],
+    [{ username: "u", password: "p" }, /INVALID_PARAM - username, password and platform are for an image/],
+  ]) {
+    const bad = await runTask("scan", params, { workspace, env, fakeBin: scanners() });
+    assert.match(bad.stderr, reason);
+  }
+  const unreachable = await runTask("scan", { image: "a/b:1", tlsVerify: "false" }, { workspace, env, fakeBin: scanners({ syft: `echo "insecure=$SYFT_REGISTRY_INSECURE_USE_HTTP" >> "$FAKE_LOG"; echo 'error: unable to load image: 401 Unauthorized' >&2; exit 1` }) });
+  assert.match(unreachable.stderr, /SBOM_FAILED - syft could not read the image: .*401/);
+  assert.ok(fs.readFileSync(log, "utf8").includes("insecure=true"));
+  // With a credential, TLS checking can be turned off but plain HTTP is not used.
+  fs.writeFileSync(log, "");
+  await runTask("scan", { image: ref, username: "puller", password: "pu11-pa55word", tlsVerify: "false" }, { workspace, env, fakeBin: scanners({ syft }) });
+  assert.match(fs.readFileSync(log, "utf8"), / insecure=$/m);
+});
+
+test("VEX statements are passed to grype, and what they suppress is counted", async () => {
+  const { workspace, env, log } = setup();
+  fs.mkdirSync(path.join(workspace, "repository", "security"), { recursive: true });
+  fs.writeFileSync(path.join(workspace, "repository", "security", "app.openvex.json"), "{}");
+  const report = {
+    matches: [{ vulnerability: { id: "CVE-1", severity: "Critical" } }],
+    ignoredMatches: [
+      { vulnerability: { id: "CVE-2", severity: "High" }, appliedIgnoreRules: [{ namespace: "vex", "vex-status": "not_affected" }] },
+      { vulnerability: { id: "CVE-3", severity: "High" }, appliedIgnoreRules: [{ namespace: "vex", "vex-status": "fixed" }] },
+      // Ignored for another reason: not a VEX suppression.
+      { vulnerability: { id: "CVE-9", severity: "Low" }, appliedIgnoreRules: [{ "fix-state": "wont-fix" }] },
+    ],
+  };
+  const grype = scanners({ grype: `echo "grype $@" >> "$FAKE_LOG"
+if [ "$1" = db ]; then echo '{}'; exit 0; fi
+echo '${JSON.stringify(report)}'` });
+  const vex = path.join(workspace, "repository", "security", "app.openvex.json");
+  const out = await runTask("scan", { scanners: "grype", vex: "repository/security/app.openvex.json", failOn: "high" }, { workspace, env, fakeBin: grype });
+  // The two High findings are suppressed, so failOn high is tripped only by the Critical left.
+  assert.match(out.stderr, /VULNERABILITIES_FOUND - 1 known/);
+  assert.equal(out.results.vulnHigh, "0");
+  assert.equal(out.results.vexSuppressed, "2");
+  assert.match(out.stdout, /2 vulnerability matches were suppressed by the VEX statements given: CVE-2, CVE-3/);
+  assert.ok(fs.readFileSync(log, "utf8").includes(` -o json --vex ${vex}`));
+  // The suppressed matches stay in the report, for whoever reviews the suppression.
+  assert.equal(read(workspace, "vulnerabilities.json").ignoredMatches.length, 3);
+
+  // With no VEX given the count is empty, not zero: nothing was asked to be suppressed.
+  const none = await runTask("scan", { scanners: "grype" }, { workspace, env, fakeBin: grype });
+  assert.equal(none.results.vexSuppressed, "");
+  const missing = await runTask("scan", { vex: "nowhere.json" }, { workspace, env, fakeBin: grype });
+  assert.match(missing.stderr, /INVALID_PARAM - vex names/);
+});
+
 test("the SBOM the last scan wrote can be rescanned in place", async () => {
   const { workspace, env } = setup();
   const first = await runTask("scan", {}, { workspace, env, fakeBin: scanners() });

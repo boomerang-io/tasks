@@ -269,6 +269,18 @@ export function reasonFrom(text, fallback = "exited non-zero") {
     .slice(0, 200);
 }
 
+/**
+ * A list as a result: a JSON array of as many of its items, from the first, as fit the budget.
+ * A task's results travel together as JSON in a few kilobytes, and going over loses every one of
+ * them, so the size counted is the encoded one: the array's quotes are escaped on the way.
+ */
+export function listResult(items, budget = 2048) {
+  const size = (list) => Buffer.byteLength(JSON.stringify(JSON.stringify(list)));
+  const kept = [...items];
+  while (kept.length > 0 && size(kept) > budget) kept.pop();
+  return JSON.stringify(kept);
+}
+
 export async function setResults(values) {
   await writeResults(values);
 }

@@ -3,6 +3,7 @@ import fs from "fs";
 import path from "path";
 import { declaredOnly, unreadManifests } from "../lib/coverage.js";
 import { baseImages, loadEolData, matchEol } from "../lib/eol.js";
+import { authKey, basicAuth, imageRef, writeDockerConfig } from "../lib/registry.js";
 import {
   TaskError,
   asBoolean,
@@ -19,7 +20,7 @@ import {
 } from "../lib/task.js";
 
 /**
- * scan: what a checkout is made of and what is known about it - a CycloneDX SBOM (syft), known
+ * scan: what a checkout, or a container image in a registry, is made of and what is known about it - a CycloneDX SBOM (syft), known
  * vulnerabilities (grype), end-of-life components (endoflife.date) and OSV advisories including malicious
  * packages (osv-scanner) - written as files on the run workspace, with the counts as results.
  *
@@ -41,6 +42,25 @@ export async function run() {
   const rootDirectory = isSet(input.rootDirectory) ? String(input.rootDirectory).trim().replace(/^\/+|\/+$/g, "") : "";
   const outDir = workspacePath(isSet(input.outDir) ? input.outDir : "scan");
   const givenSbom = isSet(input.sbom) ? workspacePath(input.sbom) : undefined;
+  const image = isSet(input.image) ? imageRef("image", input.image) : "";
+  if (image && givenSbom) {
+    throw new TaskError("INVALID_PARAM", "image and sbom are two things to scan; give one");
+  }
+  if (!image && ["username", "password", "platform"].some((name) => isSet(input[name]))) {
+    throw new TaskError("INVALID_PARAM", "username, password and platform are for an image");
+  }
+  const platform = isSet(input.platform) ? String(input.platform).trim() : "";
+  if (platform && !/^[a-z0-9]+\/[a-z0-9]+(\/[a-z0-9]+)?$/.test(platform)) {
+    throw new TaskError("INVALID_PARAM", "platform is os/arch, such as linux/amd64");
+  }
+  // OpenVEX documents: a team's statements that a vulnerability does not affect them.
+  const vexFiles = asList(input.vex).map((entry) => {
+    const file = workspacePath(entry);
+    if (!fs.existsSync(file) || !fs.statSync(file).isFile()) {
+      throw new TaskError("INVALID_PARAM", `vex names '${file}', which is not a file on the workspace`);
+    }
+    return file;
+  });
   const failOn = asChoice("failOn", input.failOn, ["none", ...SEVERITIES], "none");
   const failOnMalicious = asBoolean("failOnMalicious", input.failOnMalicious, false);
   const scanners = isSet(input.scanners) ? asList(input.scanners).map((s) => s.toLowerCase()) : SCANNERS;
@@ -65,12 +85,66 @@ export async function run() {
   const notRun = [];
 
   // ---- composition: one SBOM, which everything after it reads ----
+  let source;
+  let imageDigest = "";
   if (givenSbom) {
     if (!fs.existsSync(givenSbom) || !fs.statSync(givenSbom).isFile()) {
       throw new TaskError("NOTHING_TO_SCAN", `sbom names '${givenSbom}', which is not a file on the workspace`);
     }
-    if (givenSbom !== sbom) fs.copyFileSync(givenSbom, sbom);
-    log.sys(`Scanning the SBOM given (${givenSbom})`);
+    let given;
+    try {
+      given = JSON.parse(fs.readFileSync(givenSbom, "utf8"));
+    } catch {
+      throw new TaskError("NOTHING_TO_SCAN", "the SBOM is not valid JSON");
+    }
+    if (given?.spdxVersion) {
+      // SPDX is converted, not read as it is: every count and the end-of-life check read
+      // CycloneDX components, and an SPDX document has none. Left alone it would scan as an
+      // SBOM with nothing in it, which looks clean.
+      log.sys(`Converting the SPDX SBOM given (${givenSbom}) to CycloneDX`);
+      const converted = path.join(outDir, "sbom.converting.json");
+      const syft = await exec("syft", ["convert", givenSbom, "-o", `cyclonedx-json=${converted}`], { echo: false });
+      if (syft.code !== 0 || !fs.existsSync(converted)) {
+        fs.rmSync(converted, { force: true });
+        throw new TaskError("SBOM_FAILED", `syft could not convert the SPDX SBOM: ${reasonFrom(syft.stderr)}`);
+      }
+      fs.renameSync(converted, sbom);
+      ran.push("syft");
+      source = "sbom-spdx";
+    } else if (given?.bomFormat === "CycloneDX" || Array.isArray(given?.components)) {
+      if (givenSbom !== sbom) fs.copyFileSync(givenSbom, sbom);
+      log.sys(`Scanning the SBOM given (${givenSbom})`);
+      source = "sbom-cyclonedx";
+    } else {
+      throw new TaskError("NOTHING_TO_SCAN", "sbom is neither a CycloneDX nor an SPDX JSON document");
+    }
+  } else if (image) {
+    // The image is read from its registry, layer by layer, with no daemon and nothing run. A
+    // credential is in a registry config only this run can read, as for copy-image.
+    const auths = {};
+    const secrets = [];
+    if (isSet(input.username) || isSet(input.password)) {
+      if (!isSet(input.username) || !isSet(input.password)) {
+        throw new TaskError("MISSING_PARAM", "username and password are given together");
+      }
+      const auth = basicAuth(input.username, input.password);
+      secrets.push(String(input.password), auth);
+      auths[authKey(image)] = { auth };
+    }
+    const env = { ...process.env, DOCKER_CONFIG: writeDockerConfig(auths) };
+    if (!asBoolean("tlsVerify", input.tlsVerify, true)) {
+      // An unverified certificate, and plain HTTP too, but never plain HTTP with a credential:
+      // a password is not sent unencrypted because TLS checking was turned off.
+      env.SYFT_REGISTRY_INSECURE_SKIP_TLS_VERIFY = "true";
+      if (secrets.length === 0) env.SYFT_REGISTRY_INSECURE_USE_HTTP = "true";
+    }
+    log.sys(`Building the SBOM of the image ${image}${platform ? ` (${platform})` : ""}`);
+    const syft = await exec("syft", [`registry:${image}`, ...(platform ? ["--platform", platform] : []), "-o", `cyclonedx-json=${sbom}`], { echo: false, env, secrets });
+    if (syft.code !== 0 || !fs.existsSync(sbom)) {
+      throw new TaskError("SBOM_FAILED", `syft could not read the image: ${reasonFrom(syft.stderr)}`);
+    }
+    ran.push("syft");
+    source = "image";
   } else {
     if (!fs.existsSync(repo) || !fs.statSync(repo).isDirectory()) {
       throw new TaskError("NOTHING_TO_SCAN", `there is no checkout at '${repo}'`);
@@ -89,6 +163,7 @@ export async function run() {
       throw new TaskError("SBOM_FAILED", `syft could not build the SBOM: ${reasonFrom(syft.stderr)}`);
     }
     ran.push("syft");
+    source = "directory";
   }
 
   let bom;
@@ -96,6 +171,12 @@ export async function run() {
     bom = JSON.parse(fs.readFileSync(sbom, "utf8"));
   } catch {
     throw new TaskError("NOTHING_TO_SCAN", "the SBOM is not valid JSON");
+  }
+  if (source === "image") {
+    // The digest syft reports for what it read, so the scan names its subject even when the
+    // image was given by tag.
+    const subject = String(bom?.metadata?.component?.version ?? "");
+    imageDigest = /^sha256:[0-9a-f]{64}$/.test(subject) ? subject : "";
   }
   const digest = `sha256:${crypto.createHash("sha256").update(fs.readFileSync(sbom)).digest("hex")}`;
   // Packages, the operating system and the like: not the entries syft adds for the files it read
@@ -106,6 +187,9 @@ export async function run() {
   const results = {
     digest,
     components,
+    source,
+    imageDigest,
+    vexSuppressed: "",
     vulnCritical: "",
     vulnHigh: "",
     vulnMedium: "",
@@ -146,7 +230,7 @@ export async function run() {
   // ---- known vulnerabilities ----
   let counts;
   if (scanners.includes("grype")) {
-    const out = await tool("grype", [`sbom:${sbom}`, "-o", "json"]);
+    const out = await tool("grype", [`sbom:${sbom}`, "-o", "json", ...vexFiles.flatMap((file) => ["--vex", file])]);
     const report = out.ok ? parse(out.stdout) : undefined;
     if (report && Array.isArray(report.matches)) {
       counts = Object.fromEntries(SEVERITIES.map((s) => [s, 0]));
@@ -155,6 +239,15 @@ export async function run() {
         if (severity in counts) counts[severity] += 1;
       }
       Object.assign(results, { vulnCritical: counts.critical, vulnHigh: counts.high, vulnMedium: counts.medium, vulnLow: counts.low });
+      if (vexFiles.length) {
+        // A suppression is counted, so a finding a VEX statement removed is seen to have been
+        // removed. The matches themselves are kept in vulnerabilities.json, under ignoredMatches.
+        const suppressed = (Array.isArray(report.ignoredMatches) ? report.ignoredMatches : []).filter((match) =>
+          (match.appliedIgnoreRules ?? []).some((rule) => rule.namespace === "vex"),
+        );
+        results.vexSuppressed = suppressed.length;
+        log.sys(`${suppressed.length} vulnerability matches were suppressed by the VEX statements given${suppressed.length ? `: ${[...new Set(suppressed.map((m) => m.vulnerability?.id))].slice(0, 10).join(", ")}` : ""}`);
+      }
       fs.writeFileSync(path.join(outDir, "vulnerabilities.json"), out.stdout);
       written.push("vulnerabilities.json");
       ran.push("grype");

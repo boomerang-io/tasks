@@ -5,6 +5,7 @@ import {
   asList,
   exec,
   isSet,
+  listResult,
   log,
   readParams,
   reasonFrom,
@@ -89,6 +90,6 @@ export async function run() {
     tagged.push(`${repository}:${tag}`);
   }
 
-  await setResults({ digest, destination, destinations: JSON.stringify(tagged) });
+  await setResults({ digest, destination, destinations: listResult(tagged) });
   log.good(`Copied ${source} to ${tagged.join(", ")} (${digest})`);
 }
