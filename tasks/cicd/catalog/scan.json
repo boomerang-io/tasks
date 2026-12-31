@@ -1,0 +1,206 @@
+{
+  "task": {
+    "name": "scan",
+    "status": "active",
+    "verified": true,
+    "labels": {},
+    "annotations": {
+      "boomerang#io/generation": "4",
+      "boomerang#io/kind": "Task"
+    },
+    "creationDate": {
+      "$date": "2026-12-31T00:00:00Z"
+    },
+    "type": "template"
+  },
+  "revisions": [
+    {
+      "displayName": "Scan Dependencies",
+      "description": "Build a CycloneDX SBOM of a checkout with syft and scan it offline for known vulnerabilities (grype), end-of-life components (endoflife.date) and OSV advisories including malicious packages (osv-scanner). The reports are files on the run workspace and the counts are results. A scanner that did not run is named in toolsNotRun and its counts are left empty, never zero.",
+      "category": "CI/CD",
+      "icon": "Search",
+      "version": 1,
+      "changelog": {
+        "reason": "First revision",
+        "date": {
+          "$date": "2026-12-31T00:00:00Z"
+        }
+      },
+      "spec": {
+        "params": [
+          {
+            "description": "",
+            "label": "Checkout",
+            "type": "text",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "path",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "The checkout to scan, absolute or relative to /workspace. Blank is repository"
+          },
+          {
+            "description": "",
+            "label": "Root directory",
+            "type": "text",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "rootDirectory",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "Scan only this directory of the checkout, for one component of a monorepo. Paths in the SBOM stay relative to the checkout"
+          },
+          {
+            "description": "",
+            "label": "SBOM file",
+            "type": "text",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "sbom",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "Scan this CycloneDX JSON file on the workspace instead of building one from the checkout"
+          },
+          {
+            "description": "",
+            "label": "Output directory",
+            "type": "text",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "outDir",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "Where the reports are written, absolute or relative to /workspace. Blank is scan"
+          },
+          {
+            "description": "",
+            "label": "Scanners",
+            "type": "text",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "scanners",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "Comma-separated: grype, eol, osv. Blank is all three"
+          },
+          {
+            "description": "",
+            "label": "Fail on severity",
+            "type": "select",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "failOn",
+            "defaultValue": "none",
+            "required": false,
+            "helpertext": "Fail the task when grype finds a vulnerability at or above this severity. none never fails on findings",
+            "options": [
+              {
+                "key": "none",
+                "value": "none"
+              },
+              {
+                "key": "critical",
+                "value": "critical"
+              },
+              {
+                "key": "high",
+                "value": "high"
+              },
+              {
+                "key": "medium",
+                "value": "medium"
+              },
+              {
+                "key": "low",
+                "value": "low"
+              }
+            ]
+          }
+        ],
+        "arguments": [],
+        "command": [
+          "scan"
+        ],
+        "envs": null,
+        "image": "boomerangio/task-cicd-scan:1.0.0",
+        "results": [
+          {
+            "description": "sha256 of the SBOM file",
+            "name": "digest"
+          },
+          {
+            "description": "How many components the SBOM lists",
+            "name": "components"
+          },
+          {
+            "description": "Known vulnerabilities of critical severity; empty when grype did not run",
+            "name": "vulnCritical"
+          },
+          {
+            "description": "Known vulnerabilities of high severity; empty when grype did not run",
+            "name": "vulnHigh"
+          },
+          {
+            "description": "Known vulnerabilities of medium severity; empty when grype did not run",
+            "name": "vulnMedium"
+          },
+          {
+            "description": "Known vulnerabilities of low severity; empty when grype did not run",
+            "name": "vulnLow"
+          },
+          {
+            "description": "Components and base images past their end-of-life date; empty when the end-of-life scan did not run",
+            "name": "eolMatches"
+          },
+          {
+            "description": "Components and base images the end-of-life data covers",
+            "name": "eolChecked"
+          },
+          {
+            "description": "OSV advisories matched; empty when osv-scanner did not run",
+            "name": "osvVulnerabilities"
+          },
+          {
+            "description": "Malicious-package (MAL-) advisories matched; empty when osv-scanner did not run",
+            "name": "malicious"
+          },
+          {
+            "description": "Comma-separated: the tools that ran, of syft, grype, eol, osv",
+            "name": "toolsRan"
+          },
+          {
+            "description": "The scanners that did not run, each as name=reason, separated by '; '",
+            "name": "toolsNotRun"
+          },
+          {
+            "description": "The versions of syft, grype and osv-scanner in the image",
+            "name": "toolVersions"
+          },
+          {
+            "description": "JSON array of the report files written to the output directory",
+            "name": "artifactNames"
+          },
+          {
+            "description": "The absolute path of the output directory",
+            "name": "outDir"
+          },
+          {
+            "description": "JSON {built, schema, checksum} of the vulnerability database grype read",
+            "name": "grypeDb"
+          },
+          {
+            "description": "JSON {built, schema, checksum} of the endoflife.date data read",
+            "name": "eolDb"
+          },
+          {
+            "description": "JSON {built, schema, checksum} of the OSV databases read",
+            "name": "osvDb"
+          }
+        ],
+        "script": null,
+        "workingDir": null
+      },
+      "parentRef": "scan"
+    }
+  ]
+}

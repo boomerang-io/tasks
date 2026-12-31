@@ -1,0 +1,157 @@
+{
+  "task": {
+    "name": "copy-image",
+    "status": "active",
+    "verified": true,
+    "labels": {},
+    "annotations": {
+      "boomerang#io/generation": "4",
+      "boomerang#io/kind": "Task"
+    },
+    "creationDate": {
+      "$date": "2026-12-31T00:00:00Z"
+    },
+    "type": "template"
+  },
+  "revisions": [
+    {
+      "displayName": "Copy Container Image",
+      "description": "Copy a container image from one registry to another with crane, every platform of it and with its digest unchanged, without a container daemon: the promotion step of a release.",
+      "category": "CI/CD",
+      "icon": "Upload",
+      "version": 1,
+      "changelog": {
+        "reason": "First revision",
+        "date": {
+          "$date": "2026-12-31T00:00:00Z"
+        }
+      },
+      "spec": {
+        "params": [
+          {
+            "description": "",
+            "label": "Source image",
+            "type": "text",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "source",
+            "defaultValue": "",
+            "required": true,
+            "helpertext": "registry.example.com/team/app:1.2.3, or a reference by digest"
+          },
+          {
+            "description": "",
+            "label": "Destination image",
+            "type": "text",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "destination",
+            "defaultValue": "",
+            "required": true,
+            "helpertext": "registry.example.com/prod/app:1.2.3"
+          },
+          {
+            "description": "",
+            "label": "Source username",
+            "type": "text",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "sourceUsername",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "Blank reads the source anonymously"
+          },
+          {
+            "description": "",
+            "label": "Source password",
+            "type": "password",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "sourcePassword",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "The password or token for the source registry"
+          },
+          {
+            "description": "",
+            "label": "Destination username",
+            "type": "text",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "destinationUsername",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "Blank writes to the destination anonymously"
+          },
+          {
+            "description": "",
+            "label": "Destination password",
+            "type": "password",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "destinationPassword",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "The password or token for the destination registry"
+          },
+          {
+            "description": "",
+            "label": "Additional tags",
+            "type": "text",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "additionalTags",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "Comma-separated tags to also give the image at the destination, for example 1.2, latest"
+          },
+          {
+            "description": "",
+            "label": "Platform",
+            "type": "text",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "platform",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "Copy only this platform of a multi-platform image, as os/arch, for example linux/amd64. Blank copies every platform"
+          },
+          {
+            "description": "",
+            "label": "Verify TLS",
+            "type": "boolean",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "tlsVerify",
+            "defaultValue": "true",
+            "required": false,
+            "helpertext": "Off for registries with a self-signed certificate or plain HTTP"
+          }
+        ],
+        "arguments": [],
+        "command": [
+          "copy-image"
+        ],
+        "envs": null,
+        "image": "boomerangio/task-cicd:1.0.0",
+        "results": [
+          {
+            "description": "The digest of the image manifest at the destination",
+            "name": "digest"
+          },
+          {
+            "description": "The destination image reference",
+            "name": "destination"
+          },
+          {
+            "description": "JSON array of every reference written, the additional tags included",
+            "name": "destinations"
+          }
+        ],
+        "script": null,
+        "workingDir": null
+      },
+      "parentRef": "copy-image"
+    }
+  ]
+}

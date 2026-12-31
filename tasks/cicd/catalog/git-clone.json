@@ -1,0 +1,224 @@
+{
+  "task": {
+    "name": "git-clone",
+    "status": "active",
+    "verified": true,
+    "labels": {},
+    "annotations": {
+      "boomerang#io/generation": "4",
+      "boomerang#io/kind": "Task"
+    },
+    "creationDate": {
+      "$date": "2026-12-31T00:00:00Z"
+    },
+    "type": "template"
+  },
+  "revisions": [
+    {
+      "displayName": "Git Clone",
+      "description": "Check out one commit of a git repository onto the run workspace, over HTTPS with a token (a GitHub App installation token, a personal access token) or over SSH with a key. The ref asked for is the ref checked out: a ref that is not found fails the task.",
+      "category": "CI/CD",
+      "icon": "Download",
+      "version": 1,
+      "changelog": {
+        "reason": "First revision",
+        "date": {
+          "$date": "2026-12-31T00:00:00Z"
+        }
+      },
+      "spec": {
+        "params": [
+          {
+            "description": "",
+            "label": "Repository URL",
+            "type": "text",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "url",
+            "defaultValue": "",
+            "required": true,
+            "helpertext": "https://host/owner/repo.git, ssh://git@host/owner/repo.git or git@host:owner/repo.git. Credentials go in Token or SSH key, never in the URL"
+          },
+          {
+            "description": "",
+            "label": "Ref",
+            "type": "text",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "ref",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "A branch, a tag, a commit id or a full ref (refs/...). Blank is the repository's default branch. A branch is checked out as that branch; anything else leaves HEAD detached"
+          },
+          {
+            "description": "",
+            "label": "Token",
+            "type": "password",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "token",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "For an https URL. Sent as Basic <username>:<token> to the repository's host only, and never written to the checkout"
+          },
+          {
+            "description": "",
+            "label": "Username",
+            "type": "text",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "username",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "The username sent with Token. Blank is x-access-token, which GitHub takes for installation and personal access tokens; GitLab takes oauth2"
+          },
+          {
+            "description": "",
+            "label": "SSH private key",
+            "type": "password",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "sshKey",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "For an ssh URL. The private key, as text"
+          },
+          {
+            "description": "",
+            "label": "Known hosts",
+            "type": "textarea",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "knownHosts",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "known_hosts lines pinning the SSH host's key. Blank accepts the key the host presents"
+          },
+          {
+            "description": "",
+            "label": "Directory",
+            "type": "text",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "path",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "Where to check out, absolute or relative to /workspace. Blank is repository"
+          },
+          {
+            "description": "",
+            "label": "Depth",
+            "type": "number",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "depth",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "How many commits of history to fetch. Blank is 1; 0 is the full history"
+          },
+          {
+            "description": "",
+            "label": "Replace existing",
+            "type": "boolean",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "clean",
+            "defaultValue": "false",
+            "required": false,
+            "helpertext": "Empty the directory first if it is not empty, as a rerun on the same workspace needs. Off, a non-empty directory fails the task"
+          },
+          {
+            "description": "",
+            "label": "Pull request number",
+            "type": "number",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "pullRequest",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "Also fetch this pull request's head (refs/pull/<n>/head), so a commit that exists only on a fork's pull request can be the Ref"
+          },
+          {
+            "description": "",
+            "label": "History since",
+            "type": "text",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "shallowSince",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "Also fetch history back to this date (2026-01-31), for a task that reads what changed"
+          },
+          {
+            "description": "",
+            "label": "Fetch tags",
+            "type": "boolean",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "tags",
+            "defaultValue": "false",
+            "required": false,
+            "helpertext": "Fetch the repository's tags, for a build that derives its version from them"
+          },
+          {
+            "description": "",
+            "label": "Submodules",
+            "type": "boolean",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "submodules",
+            "defaultValue": "false",
+            "required": false,
+            "helpertext": "Initialise and update submodules, recursively"
+          },
+          {
+            "description": "",
+            "label": "Git LFS",
+            "type": "boolean",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "lfs",
+            "defaultValue": "false",
+            "required": false,
+            "helpertext": "Download the files Git LFS tracks"
+          }
+        ],
+        "arguments": [],
+        "command": [
+          "git-clone"
+        ],
+        "envs": null,
+        "image": "boomerangio/task-cicd:1.0.0",
+        "results": [
+          {
+            "description": "The commit checked out, as its full id",
+            "name": "commit"
+          },
+          {
+            "description": "The first seven characters of the commit id",
+            "name": "commitShort"
+          },
+          {
+            "description": "When the commit was made, ISO 8601",
+            "name": "commitDate"
+          },
+          {
+            "description": "The branch checked out; empty when HEAD is detached at a tag or a commit",
+            "name": "branch"
+          },
+          {
+            "description": "The absolute path of the checkout",
+            "name": "path"
+          },
+          {
+            "description": "The pull request's head commit, when Pull request number was given",
+            "name": "pullRequestCommit"
+          }
+        ],
+        "script": null,
+        "workingDir": null
+      },
+      "parentRef": "git-clone"
+    }
+  ]
+}

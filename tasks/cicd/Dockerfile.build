@@ -1,0 +1,72 @@
+# syntax=docker/dockerfile:1
+#
+# boomerangio/task-cicd-build - the image behind the `run-build` catalogue task: the repository's
+# own build, test or package command, run on an image that has the toolchains.
+#
+# It replaces the CICD worker's image per toolchain (Dockerfile-java, -node-ubuntu, -python-ubuntu)
+# and its install-at-run-time scripts (nvm, the Maven and Gradle downloads): what a build needs is
+# in the image, at the version the image was built with.
+#
+# A base to extend: a team whose project needs more adds it in its own image,
+#   FROM boomerangio/task-cicd-build:<version>
+#   USER root
+#   RUN apk add --no-cache <packages>
+#   USER 2000
+# and points its run-build revision's image at it.
+
+# ---- deps: resolve this task's workspace dependencies with pnpm (as tasks/ai/Dockerfile does) ----
+FROM alpine:3.24 AS deps
+
+RUN apk add --no-cache bash coreutils nodejs npm
+
+WORKDIR /workspace
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN npm install -g pnpm@$(node -p "require('./package.json').packageManager.split('@')[1]")
+
+COPY packages/core ./packages/core
+COPY tasks/cicd ./tasks/cicd
+
+RUN pnpm install --prod --frozen-lockfile --filter @boomerang-io/task-cicd...
+RUN pnpm --filter @boomerang-io/task-cicd deploy --prod /out
+
+# ---- runtime: wolfi with the toolchains ----
+FROM cgr.dev/chainguard/wolfi-base:latest
+
+# Node with npm, pnpm and yarn; a JDK with Maven and Gradle; Python with pip; Go; and what a build
+# script expects to find: bash, git, make and a C compiler, curl, jq and the usual file utilities (tar is busybox's).
+RUN apk upgrade --no-cache \
+    && apk add --no-cache \
+        nodejs npm pnpm yarn \
+        openjdk-21 openjdk-21-default-jvm maven gradle \
+        python-3.13 py3.13-pip \
+        go \
+        bash git git-lfs openssh-client make gcc glibc-dev curl jq coreutils findutils grep sed gzip unzip zip \
+        ca-certificates-bundle
+
+ENV JAVA_HOME=/usr/lib/jvm/default-jvm \
+    GOPATH=/home/flow/go \
+    GOCACHE=/home/flow/.cache/go-build \
+    PATH=/home/flow/go/bin:$PATH
+
+# The checkout on the run workspace may have been written by another task's user; a build that
+# asks git about it (a version from `git describe`, a changed-files list) must not be refused.
+RUN git config --system --add safe.directory '*'
+
+WORKDIR /opt/boomerang
+COPY --from=deps /out ./
+
+# The dispatcher sets the container command to a bare name, so each command is on PATH. wolfi-base
+# ships no /usr/local/bin, hence /usr/bin; node resolves the link, so node_modules is still found.
+RUN for c in git-clone run-build scan copy-image helm-upgrade kubectl-apply; do \
+      chmod +x /opt/boomerang/bin/$c.js && ln -s /opt/boomerang/bin/$c.js /usr/bin/$c; \
+    done
+
+# Non-root. 2000 is the numeric user the Flow service images and the other task images run as, so
+# a checkout one task writes to the run workspace is one the next can read and change.
+RUN addgroup -g 2000 flow \
+    && adduser -D -u 2000 -G flow -h /home/flow flow
+ENV HOME=/home/flow
+USER 2000
+
+CMD ["run-build"]

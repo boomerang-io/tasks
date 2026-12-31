@@ -1,0 +1,277 @@
+import crypto from "crypto";
+import fs from "fs";
+import path from "path";
+import { baseImages, loadEolData, matchEol } from "../lib/eol.js";
+import {
+  TaskError,
+  asChoice,
+  asList,
+  exec,
+  isSet,
+  log,
+  readParams,
+  reasonFrom,
+  setResults,
+  workspacePath,
+} from "../lib/task.js";
+
+/**
+ * scan: what a checkout is made of and what is known about it - a CycloneDX SBOM (syft), known
+ * vulnerabilities (grype), end-of-life components (endoflife.date) and OSV advisories including malicious
+ * packages (osv-scanner) - written as files on the run workspace, with the counts as results.
+ *
+ * Every scanner reads the one SBOM and its own database baked into the image, so a scan needs no
+ * network. The rule the results keep: a scanner that did not run is never reported as a scanner
+ * that found nothing. Its counts are left empty, its file is not written, and `toolsNotRun` says
+ * why. The task itself fails only when there is nothing to scan.
+ */
+
+const SCANNERS = ["grype", "eol", "osv"];
+const SEVERITIES = ["critical", "high", "medium", "low"];
+const ARTIFACTS = ["sbom.cdx.json", "vulnerabilities.json", "eol.json", "osv.json", "malicious.json"];
+
+export async function run() {
+  const input = readParams();
+
+  const repo = workspacePath(isSet(input.path) ? input.path : "repository");
+  const rootDirectory = isSet(input.rootDirectory) ? String(input.rootDirectory).trim().replace(/^\/+|\/+$/g, "") : "";
+  const outDir = workspacePath(isSet(input.outDir) ? input.outDir : "scan");
+  const givenSbom = isSet(input.sbom) ? workspacePath(input.sbom) : undefined;
+  const failOn = asChoice("failOn", input.failOn, ["none", ...SEVERITIES], "none");
+  const scanners = isSet(input.scanners) ? asList(input.scanners).map((s) => s.toLowerCase()) : SCANNERS;
+  const unknown = scanners.filter((s) => !SCANNERS.includes(s));
+  if (unknown.length) {
+    throw new TaskError("INVALID_PARAM", `scanners names ${unknown.join(", ")}; the scanners are ${SCANNERS.join(", ")}`);
+  }
+
+  // A rerun shares the workspace with the attempt it replaces. Each file below is written only
+  // when its scanner ran, so one left by that attempt would be read as this scan's. Start clean.
+  fs.mkdirSync(outDir, { recursive: true });
+  for (const name of ARTIFACTS) {
+    fs.rmSync(path.join(outDir, name), { force: true });
+  }
+
+  const sbom = path.join(outDir, "sbom.cdx.json");
+  let scanDir;
+  const ran = [];
+  const notRun = [];
+
+  // ---- composition: one SBOM, which everything after it reads ----
+  if (givenSbom) {
+    if (!fs.existsSync(givenSbom) || !fs.statSync(givenSbom).isFile()) {
+      throw new TaskError("NOTHING_TO_SCAN", `sbom names '${givenSbom}', which is not a file on the workspace`);
+    }
+    if (givenSbom !== sbom) fs.copyFileSync(givenSbom, sbom);
+    log.sys(`Scanning the SBOM given (${givenSbom})`);
+  } else {
+    if (!fs.existsSync(repo) || !fs.statSync(repo).isDirectory()) {
+      throw new TaskError("NOTHING_TO_SCAN", `there is no checkout at '${repo}'`);
+    }
+    scanDir = rootDirectory ? path.join(repo, rootDirectory) : repo;
+    if (path.relative(repo, scanDir).startsWith("..") || !fs.existsSync(scanDir) || !fs.statSync(scanDir).isDirectory()) {
+      throw new TaskError("NOTHING_TO_SCAN", `there is no directory '${rootDirectory}' in the checkout`);
+    }
+    log.sys(`Building the SBOM of ${scanDir}`);
+    // --base-path keeps every location relative to the checkout root when the scan is scoped to a
+    // subdirectory, so a path in the SBOM is a path in the repository.
+    const syft = await exec("syft", [`dir:${scanDir}`, "--base-path", repo, "-o", `cyclonedx-json=${sbom}`], {
+      echo: false,
+    });
+    if (syft.code !== 0 || !fs.existsSync(sbom)) {
+      throw new TaskError("SBOM_FAILED", `syft could not build the SBOM: ${reasonFrom(syft.stderr)}`);
+    }
+    ran.push("syft");
+  }
+
+  let bom;
+  try {
+    bom = JSON.parse(fs.readFileSync(sbom, "utf8"));
+  } catch {
+    throw new TaskError("NOTHING_TO_SCAN", "the SBOM is not valid JSON");
+  }
+  const digest = `sha256:${crypto.createHash("sha256").update(fs.readFileSync(sbom)).digest("hex")}`;
+  const components = Array.isArray(bom.components) ? bom.components.length : 0;
+  const written = ["sbom.cdx.json"];
+
+  const results = {
+    digest,
+    components,
+    vulnCritical: "",
+    vulnHigh: "",
+    vulnMedium: "",
+    vulnLow: "",
+    eolMatches: "",
+    eolChecked: "",
+    osvVulnerabilities: "",
+    malicious: "",
+    grypeDb: "",
+    eolDb: "",
+    osvDb: "",
+  };
+  const skip = (tool, reason) => {
+    notRun.push(`${tool}=${reason}`);
+    log.warn(`${tool} did not run: ${reason}`);
+  };
+
+  // ---- known vulnerabilities ----
+  let counts;
+  if (scanners.includes("grype")) {
+    const out = await tool("grype", [`sbom:${sbom}`, "-o", "json"]);
+    const report = out.ok ? parse(out.stdout) : undefined;
+    if (report && Array.isArray(report.matches)) {
+      counts = Object.fromEntries(SEVERITIES.map((s) => [s, 0]));
+      for (const match of report.matches) {
+        const severity = String(match?.vulnerability?.severity ?? "").toLowerCase();
+        if (severity in counts) counts[severity] += 1;
+      }
+      Object.assign(results, { vulnCritical: counts.critical, vulnHigh: counts.high, vulnMedium: counts.medium, vulnLow: counts.low });
+      fs.writeFileSync(path.join(outDir, "vulnerabilities.json"), out.stdout);
+      written.push("vulnerabilities.json");
+      ran.push("grype");
+      results.grypeDb = await grypeDb();
+    } else {
+      skip("grype", out.reason ?? "its report was not JSON");
+    }
+  }
+
+  // ---- end of life ----
+  if (scanners.includes("eol")) {
+    const dataFile = process.env.EOL_DATA_FILE || "/opt/scan/eol/products.json";
+    let data;
+    try {
+      data = loadEolData(dataFile);
+    } catch (e) {
+      skip("eol", `the end-of-life data could not be read: ${e.code ?? e.message}`);
+    }
+    if (data) {
+      const packages = (Array.isArray(bom.components) ? bom.components : []).map((c) => ({
+        name: c.name,
+        version: c.version,
+        type: c.type,
+        purl: c.purl,
+      }));
+      // Base images from the checkout's Dockerfiles; an SBOM given to the task has no checkout to read.
+      const images = scanDir ? baseImages(scanDir, repo) : [];
+      const { matches, recognised } = matchEol(data, [...packages, ...images]);
+      results.eolMatches = matches.length;
+      results.eolChecked = recognised;
+      fs.writeFileSync(path.join(outDir, "eol.json"), JSON.stringify({ matches, source: { name: "endoflife.date", ...data.provenance } }));
+      written.push("eol.json");
+      ran.push("eol");
+      results.eolDb = JSON.stringify(data.provenance);
+    }
+  }
+
+  // ---- OSV advisories, malicious packages among them ----
+  if (scanners.includes("osv")) {
+    const osvFile = path.join(outDir, "osv.json");
+    // 1 is "findings" and 128 is "no packages to scan": both are a scan that ran.
+    const out = await tool(
+      "osv-scanner",
+      ["scan", "source", "-L", sbom, "--offline-vulnerabilities", "--no-resolve", "--format", "json", "--output-file", osvFile],
+      [0, 1, 128],
+    );
+    let report = out.ok && fs.existsSync(osvFile) ? parse(fs.readFileSync(osvFile, "utf8")) : undefined;
+    if (out.ok && out.code === 128 && !report) {
+      report = { results: [] };
+      fs.writeFileSync(osvFile, JSON.stringify(report));
+    }
+    if (report && Array.isArray(report.results)) {
+      const packages = report.results.flatMap((result) => result.packages ?? []);
+      const malicious = packages
+        .map((entry) => ({
+          package: entry.package,
+          vulnerabilities: (entry.vulnerabilities ?? []).filter((v) => String(v.id ?? "").startsWith("MAL-")),
+        }))
+        .filter((entry) => entry.vulnerabilities.length > 0);
+      results.osvVulnerabilities = packages.reduce((sum, entry) => sum + (entry.vulnerabilities ?? []).length, 0);
+      results.malicious = malicious.reduce((sum, entry) => sum + entry.vulnerabilities.length, 0);
+      fs.writeFileSync(path.join(outDir, "malicious.json"), JSON.stringify(malicious));
+      written.push("osv.json", "malicious.json");
+      ran.push("osv");
+      results.osvDb = osvDb();
+    } else {
+      fs.rmSync(osvFile, { force: true });
+      skip("osv", out.reason ?? "its report was not JSON");
+    }
+  }
+
+  await setResults({
+    ...results,
+    toolsRan: ran.join(","),
+    toolsNotRun: notRun.join("; "),
+    toolVersions: toolVersions(),
+    artifactNames: JSON.stringify(written),
+    outDir,
+  });
+  log.good(
+    `${components} components; vulnerabilities c/h/m/l=${[results.vulnCritical, results.vulnHigh, results.vulnMedium, results.vulnLow]
+      .map((n) => (n === "" ? "-" : n))
+      .join("/")}; eol=${results.eolMatches === "" ? "-" : results.eolMatches}; malicious=${results.malicious === "" ? "-" : results.malicious}`,
+  );
+
+  if (failOn !== "none") {
+    if (!counts) {
+      throw new TaskError("SCAN_INCOMPLETE", `failOn is ${failOn}, but grype did not run, so the checkout cannot be passed`);
+    }
+    const failing = SEVERITIES.slice(0, SEVERITIES.indexOf(failOn) + 1).reduce((sum, s) => sum + counts[s], 0);
+    if (failing > 0) {
+      throw new TaskError("VULNERABILITIES_FOUND", `${failing} known vulnerabilities at ${failOn} severity or above`);
+    }
+  }
+}
+
+/** Runs one scanner; { ok, code, stdout, reason }. A scanner that is missing is a reason, not a crash. */
+async function tool(command, args, okCodes = [0]) {
+  try {
+    const out = await exec(command, args, { echo: false });
+    if (okCodes.includes(out.code)) return { ok: true, code: out.code, stdout: out.stdout };
+    return { ok: false, code: out.code, reason: reasonFrom(out.stderr) };
+  } catch (e) {
+    if (e.name === "TaskError") return { ok: false, reason: e.message };
+    throw e;
+  }
+}
+
+function parse(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+const provenance = (built, schema, checksum) =>
+  built || schema || checksum ? JSON.stringify({ built: built || null, schema: schema || null, checksum: checksum || null }) : "";
+
+/**
+ * Which database each scanner had open, asked of the scanner at scan time: which build, which
+ * schema, which checksum. It is what makes a finding traceable to the data that produced it.
+ */
+async function grypeDb() {
+  const out = await tool("grype", ["db", "status", "-o", "json"]);
+  const status = out.ok ? parse(out.stdout) : undefined;
+  if (!status) return "";
+  const checksum = /checksum=sha256(?:%3A|:)([0-9a-f]+)/i.exec(String(status.from ?? ""))?.[1];
+  return provenance(status.built, String(status.schemaVersion ?? ""), checksum ? `sha256:${checksum}` : "");
+}
+
+/** osv-scanner has no status command; the image records what it downloaded beside the databases. */
+function osvDb() {
+  const dir = process.env.OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY;
+  if (!dir) return "";
+  const record = parse(readOr(path.join(dir, "provenance.json"), ""));
+  return record ? provenance(record.built, record.schema, record.checksum) : "";
+}
+
+function toolVersions() {
+  return readOr(process.env.SCAN_TOOL_VERSIONS_FILE || "/opt/boomerang/tool-versions", "").trim();
+}
+
+function readOr(file, fallback) {
+  try {
+    return fs.readFileSync(file, "utf8");
+  } catch {
+    return fallback;
+  }
+}
