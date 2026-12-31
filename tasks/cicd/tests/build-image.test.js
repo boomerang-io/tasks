@@ -131,6 +131,35 @@ test("credentials and build secrets reach the builder in private files, never in
   assert.deepEqual(JSON.parse(bare.results.destinations), ["registry.example.com/team/app:latest"]);
 });
 
+test("an SBOM and provenance are attached to the pushed image when asked for", async () => {
+  const { log, options } = setup();
+  const plain = await runTask("build-image", { image: "a/b:1" }, options);
+  assert.equal(plain.results.attestations, "");
+  assert.ok(!lines(log, "ARGS")[0].includes("attest:"), "nothing is attached unless asked for");
+  fs.writeFileSync(log, "");
+
+  const out = await runTask("build-image", { image: "a/b:1", sbom: "true", provenance: "max", sbomGenerator: "mirror.example.com/docker/buildkit-syft-scanner:stable-1" }, options);
+  assert.equal(out.code, 0, out.stderr);
+  assert.equal(out.results.attestations, "sbom,provenance:max");
+  const recorded = lines(log, "ARGS")[0];
+  assert.ok(recorded.includes("--opt attest:sbom=generator=mirror.example.com/docker/buildkit-syft-scanner:stable-1 "));
+  assert.ok(recorded.includes("--opt attest:provenance=mode=max "));
+  fs.writeFileSync(log, "");
+  const sbomOnly = await runTask("build-image", { image: "a/b:1", sbom: "true" }, options);
+  assert.equal(sbomOnly.results.attestations, "sbom");
+  assert.match(lines(log, "ARGS")[0], /--opt attest:sbom= /);
+
+  for (const [params, reason] of [
+    [{ push: "false", sbom: "true" }, /INVALID_PARAM - sbom and provenance are attached to the pushed image/],
+    [{ image: "a/b:1", provenance: "full" }, /INVALID_PARAM - provenance must be one of none, min, max/],
+    [{ image: "a/b:1", sbomGenerator: "x/y:1" }, /INVALID_PARAM - sbomGenerator is the image that writes the SBOM/],
+    [{ image: "a/b:1", sbom: "true", sbomGenerator: "x,y" }, /INVALID_PARAM - sbomGenerator must be an image reference/],
+  ]) {
+    const bad = await runTask("build-image", params, options);
+    assert.match(bad.stderr, reason);
+  }
+});
+
 test("with buildkitHost the pod is only a client: no daemon is started in it", async () => {
   const { log, options } = setup();
   const out = await runTask("build-image", { image: "registry.example.com/team/app:1", buildkitHost: "tcp://buildkitd.build.svc:1234", tlsVerify: "false" }, options);

@@ -6,6 +6,7 @@ import { authKey, basicAuth, imageRef, imageTag, repositoryOf, writeDockerConfig
 import {
   TaskError,
   asBoolean,
+  asChoice,
   asInteger,
   asKeyValues,
   asList,
@@ -78,6 +79,17 @@ export async function run() {
   const labels = asKeyValues("labels", input.labels);
   const buildSecrets = asKeyValues("buildSecrets", input.buildSecrets);
   const cache = isSet(input.cache) ? imageRef("cache", input.cache) : "";
+  // Attestations BuildKit attaches to the image it pushes: an SBOM of what it built, and
+  // provenance saying how. They travel with the image, so they need one to be pushed.
+  const sbom = asBoolean("sbom", input.sbom, false);
+  const provenance = asChoice("provenance", input.provenance, ["none", "min", "max"], "none");
+  const sbomGenerator = isSet(input.sbomGenerator) ? imageRef("sbomGenerator", input.sbomGenerator) : "";
+  if (!push && (sbom || provenance !== "none")) {
+    throw new TaskError("INVALID_PARAM", "sbom and provenance are attached to the pushed image; with push off there is nothing to attach them to");
+  }
+  if (sbomGenerator && !sbom) {
+    throw new TaskError("INVALID_PARAM", "sbomGenerator is the image that writes the SBOM; set sbom to true to use it");
+  }
 
   // One registry config for the run. BuildKit's client reads it and answers the daemon's requests
   // for a credential, so the daemon, in this pod or the operator's, is never handed a password.
@@ -144,6 +156,10 @@ export async function run() {
     }
     args.push("--secret", `id=${key},src=${secretFile(`build-secret-${index}`, value)}`);
   });
+  // The SBOM is written by a scanner image the builder pulls and runs over the result: Docker's
+  // by default, from Docker Hub, or the one named, for a cluster that cannot reach it.
+  if (sbom) args.push("--opt", `attest:sbom=${sbomGenerator ? `generator=${sbomGenerator}` : ""}`);
+  if (provenance !== "none") args.push("--opt", `attest:provenance=mode=${provenance}`);
   if (cache) {
     args.push("--import-cache", `type=registry,ref=${cache}${insecure}`);
     args.push("--export-cache", `type=registry,ref=${cache},mode=max${insecure}`);
@@ -187,6 +203,7 @@ export async function run() {
     image: push ? `${repositoryOf(image)}@${digest}` : "",
     destinations: JSON.stringify(push ? names : []),
     pushed: push,
+    attestations: [sbom ? "sbom" : "", provenance !== "none" ? `provenance:${provenance}` : ""].filter(Boolean).join(","),
     durationSeconds: Math.round((Date.now() - started) / 1000),
   });
   log.good(push ? `Built and pushed ${names.join(", ")} (${digest})` : "Built; nothing was pushed");

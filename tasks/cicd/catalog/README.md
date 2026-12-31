@@ -43,3 +43,4 @@ this package.
 | --- | --- | --- |
 | 1 | `1.0.0` | The first contract of the six command tasks |
 | 1 of `build-image` and of each preset | `1.1.0` | `build-image`, and the ten build and test presets. The six 1.0.0 tasks have no new revision |
+| `scan` 2, `build-image` 2 | `1.2.0` | `scan`: `image`, `username`, `password`, `platform`, `tlsVerify`, `vex`; SPDX input; `source`, `imageDigest`, `vexSuppressed`. `build-image`: `sbom`, `sbomGenerator`, `provenance`; `attestations` |

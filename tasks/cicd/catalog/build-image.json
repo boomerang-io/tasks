@@ -281,6 +281,311 @@
         "workingDir": null
       },
       "parentRef": "build-image"
+    },
+    {
+      "displayName": "Build Container Image",
+      "description": "Build a container image from a Dockerfile with BuildKit and push it, with no Docker daemon and no privileged pod. One build can produce several platforms. By default a rootless BuildKit daemon is started in the task's pod, which needs a cluster that lets the pod create a user namespace; where it does not, name a BuildKit daemon the operator runs.",
+      "category": "CI/CD",
+      "icon": "Upload",
+      "version": 2,
+      "changelog": {
+        "reason": "SBOM and provenance attestations on the pushed image (sbom, provenance, sbomGenerator); attestations result",
+        "date": {
+          "$date": "2027-01-01T00:00:00Z"
+        }
+      },
+      "spec": {
+        "params": [
+          {
+            "description": "",
+            "label": "Image",
+            "type": "text",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "image",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "Where to push, with a tag, such as registry.example.com/team/app:1.2.3. Required unless Push is off"
+          },
+          {
+            "description": "",
+            "label": "Build context",
+            "type": "text",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "path",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "The directory sent to the build, absolute or relative to /workspace. Blank is repository"
+          },
+          {
+            "description": "",
+            "label": "Dockerfile",
+            "type": "text",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "dockerfile",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "The Dockerfile, relative to the build context. Blank is Dockerfile"
+          },
+          {
+            "description": "",
+            "label": "Additional tags",
+            "type": "text",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "additionalTags",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "Further tags for the same image, comma or newline separated, such as latest"
+          },
+          {
+            "description": "",
+            "label": "Registry username",
+            "type": "text",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "username",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "For the registry of Image"
+          },
+          {
+            "description": "",
+            "label": "Registry password",
+            "type": "password",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "password",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "For the registry of Image. Kept in a registry config only this run can read"
+          },
+          {
+            "description": "",
+            "label": "Other registry credentials",
+            "type": "password",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "registryCredentials",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "One line per further registry, as registry username password: for a private base image or a cache elsewhere"
+          },
+          {
+            "description": "",
+            "label": "Build arguments",
+            "type": "textarea",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "buildArgs",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "KEY=VALUE lines passed as --build-arg. They are recorded in the image: not for secrets"
+          },
+          {
+            "description": "",
+            "label": "Build secrets",
+            "type": "password",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "buildSecrets",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "KEY=VALUE lines, each available to a RUN that mounts it (RUN --mount=type=secret,id=KEY) and stored in no layer"
+          },
+          {
+            "description": "",
+            "label": "Labels",
+            "type": "textarea",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "labels",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "KEY=VALUE lines added as image labels"
+          },
+          {
+            "description": "",
+            "label": "Target stage",
+            "type": "text",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "target",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "Build this stage of a multi-stage Dockerfile. Blank is the last"
+          },
+          {
+            "description": "",
+            "label": "Platforms",
+            "type": "text",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "platforms",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "os/arch values, comma separated, such as linux/amd64, linux/arm64, built into one multi-platform image. Blank is the platform of the builder"
+          },
+          {
+            "description": "",
+            "label": "Cache image",
+            "type": "text",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "cache",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "A registry reference to read the build cache from and write it to, such as registry.example.com/team/app:cache. Blank builds without one"
+          },
+          {
+            "description": "",
+            "label": "Attach SBOM",
+            "type": "boolean",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "sbom",
+            "defaultValue": "false",
+            "required": false,
+            "helpertext": "Have the builder write an SBOM of the image and attach it to what is pushed"
+          },
+          {
+            "description": "",
+            "label": "SBOM generator image",
+            "type": "text",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "sbomGenerator",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "The image that writes the SBOM, for a cluster that cannot pull the default (docker/buildkit-syft-scanner) from Docker Hub"
+          },
+          {
+            "description": "",
+            "label": "Provenance",
+            "type": "text",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "provenance",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "Attach build provenance to the pushed image: none, min, or max (which also records build arguments)"
+          },
+          {
+            "description": "",
+            "label": "Push",
+            "type": "boolean",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "push",
+            "defaultValue": "true",
+            "required": false,
+            "helpertext": "Off, the image is built and discarded: a check that the Dockerfile builds"
+          },
+          {
+            "description": "",
+            "label": "Verify TLS",
+            "type": "boolean",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "tlsVerify",
+            "defaultValue": "true",
+            "required": false,
+            "helpertext": "Off for a registry with a self-signed certificate or none"
+          },
+          {
+            "description": "",
+            "label": "BuildKit daemon",
+            "type": "text",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "buildkitHost",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "The address of a BuildKit daemon the operator runs, such as tcp://buildkitd.build.svc:1234. Blank starts a rootless one in this pod, which the cluster must allow"
+          },
+          {
+            "description": "",
+            "label": "Daemon CA certificate",
+            "type": "textarea",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "caCertificate",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "PEM certificate authority that signed the BuildKit daemon's certificate"
+          },
+          {
+            "description": "",
+            "label": "Client certificate",
+            "type": "textarea",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "clientCertificate",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "PEM client certificate for a BuildKit daemon that requires one"
+          },
+          {
+            "description": "",
+            "label": "Client key",
+            "type": "password",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "clientKey",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "PEM private key of the client certificate"
+          },
+          {
+            "description": "",
+            "label": "Timeout (seconds)",
+            "type": "text",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "timeoutSeconds",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "Stop the build after this long. Blank is 3600"
+          }
+        ],
+        "arguments": [],
+        "command": [
+          "build-image"
+        ],
+        "envs": null,
+        "image": "boomerangio/task-cicd-image:1.2.0",
+        "results": [
+          {
+            "description": "sha256 digest of the pushed image; empty when nothing was pushed",
+            "name": "digest"
+          },
+          {
+            "description": "The pushed image by digest, repository@sha256:...",
+            "name": "image"
+          },
+          {
+            "description": "JSON array of every reference pushed",
+            "name": "destinations"
+          },
+          {
+            "description": "true or false",
+            "name": "pushed"
+          },
+          {
+            "description": "What was attached to the pushed image: sbom, provenance:min or provenance:max, comma separated",
+            "name": "attestations"
+          },
+          {
+            "description": "How long the build took",
+            "name": "durationSeconds"
+          }
+        ],
+        "script": null,
+        "workingDir": null
+      },
+      "parentRef": "build-image"
     }
   ]
 }
