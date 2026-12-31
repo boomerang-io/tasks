@@ -314,16 +314,23 @@ same files against itself. [`tests/README.md`](tests/README.md) describes the fo
 ## The coding image
 
 `boomerangio/task-ai-coding` (`Dockerfile.coding`, built and published from the same `task-ai@`
-tag) is the task-ai commands on Wolfi with node and npm, a JDK 21 with Maven and Gradle, Python
-3.12 with pip, Go, and `bash`, `git`, `make`, `gcc` and the usual file utilities. It runs as uid
-2000 with `HOME=/home/flow`, so the toolchains' caches have somewhere to write. It is about
-1.5 GB, which is why it is its own catalogue entry: only `ai-coding-agent` pays for it.
+tag) is the task-ai commands on Wolfi with Node with npm, pnpm and yarn, JDK 21 with Maven and
+Gradle, Python 3.13 with pip, Go, and `bash`, `git`, `make`, `gcc`, `jq` and the usual file
+utilities. It runs as uid 2000 with `HOME=/home/flow`, so the toolchains' caches have somewhere to
+write. It is about 1.5 GB, which is why it is its own catalogue entry: only `ai-coding-agent` pays
+for it.
+
+The toolchain is not this image's own. It is defined once, in
+[`images/toolchain`](../../images/toolchain), and `boomerangio/task-cicd-build` (the CI/CD build
+and test tasks) installs the same list, so what an agent builds with while it works is what the
+pipeline builds with afterwards. A tool is added there, for both, and
+`tasks/cicd/tests/toolchain.test.js` fails when the two Dockerfiles stop agreeing.
 
 It is a base to extend. A team whose build needs something else adds it in its own image and
 points its `ai-coding-agent` revision at it:
 
 ```dockerfile
-FROM boomerangio/task-ai-coding:2.2.0
+FROM boomerangio/task-ai-coding:2.3.0
 USER root
 RUN apk add --no-cache rust
 USER 2000

@@ -103,6 +103,11 @@ git, make, gcc, curl and jq. The versions are the image's, so a tag of the image
 toolchain; a project that needs another one extends the image (see `Dockerfile.build`) and points
 its own revision at that.
 
+That toolchain is defined once, in [`images/toolchain`](../../images/toolchain), and
+`boomerangio/task-ai-coding` (the `ai-coding-agent` task) installs the same list, so the build an
+agent runs while it works and the build the pipeline runs afterwards meet the same compilers.
+`tests/toolchain.test.js` fails when the two Dockerfiles stop agreeing.
+
 ## scan
 
 ```yaml

@@ -1,0 +1,46 @@
+# The toolchain both build images install: boomerangio/task-cicd-build (run-build and the
+# per-language build and test tasks) and boomerangio/task-ai-coding (ai-coding-agent).
+#
+# One list, so that a build an agent runs while it works and the build the pipeline runs afterwards
+# meet the same compilers. Wolfi package names, one per line; a version belongs in the name
+# (python-3.13) only where Wolfi has no unversioned package.
+
+# Node, which is also each task's own runtime, with the three package managers
+nodejs
+npm
+pnpm
+yarn
+
+# A JDK with Maven and Gradle. The default is openjdk-21-default-jdk, not -default-jvm: that one
+# depends on the JRE package, whose module image replaces the JDK's and leaves a javac that
+# cannot start ("Module jdk.compiler not found"), so nothing compiles.
+openjdk-21
+openjdk-21-default-jdk
+maven
+gradle
+
+# Python with pip
+python-3.13
+py3.13-pip
+
+# Go
+go
+
+# What a build script expects to find. tar is busybox's.
+bash
+git
+git-lfs
+openssh-client
+make
+gcc
+glibc-dev
+curl
+jq
+coreutils
+findutils
+grep
+sed
+gzip
+unzip
+zip
+ca-certificates-bundle

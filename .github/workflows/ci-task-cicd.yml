@@ -10,6 +10,7 @@ on:
     paths:
       - 'tasks/cicd/**'
       - 'packages/core/**'
+      - 'images/toolchain/**'
       - '.github/workflows/ci-task-cicd.yml'
       - '.github/workflows/ci-template.yml'
   # The tests run on a pull request; nothing is built or published from one.
@@ -17,6 +18,9 @@ on:
     paths:
       - 'tasks/cicd/**'
       - 'packages/core/**'
+      # The toolchain is shared with task-ai-coding, and the test that holds the two together is here.
+      - 'images/toolchain/**'
+      - 'tasks/ai/Dockerfile.coding'
       - '.github/workflows/ci-task-cicd.yml'
 
 jobs:
