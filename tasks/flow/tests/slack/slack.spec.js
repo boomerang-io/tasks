@@ -79,7 +79,11 @@ describe("slack webhook commands", function () {
   });
 
   it("cuts a very long line, and keeps the message under 50 blocks with a note", async () => {
-    const run = await runCommand("slack", "sendFileMessage", { url: hook(), message: "", content: "y".repeat(200000), encoded: "false", context: "" });
+    // One line longer than a block holds, then enough lines to pass 50 blocks. Kept under 128 KiB:
+    // a param arrives as one environment variable, and Linux refuses a longer one (E2BIG), so a
+    // larger value cannot reach the task there.
+    const content = ["y".repeat(7000), ...Array.from({ length: 58 }, () => "z".repeat(2000))].join("\n");
+    const run = await runCommand("slack", "sendFileMessage", { url: hook(), message: "", content, encoded: "false", context: "" });
     expect(run.code, run.output).to.equal(0);
     const { blocks } = server.requests[0].json;
     expect(blocks).to.have.length(50);

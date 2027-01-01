@@ -15,9 +15,35 @@ on:
       - 'package.json'
       - '.github/workflows/ci-task-flow.yml'
       - '.github/workflows/ci-template.yml'
+  pull_request:
+    paths:
+      - 'tasks/flow/**'
+      - 'packages/core/**'
+      - 'packages/cli/**'
+      - 'pnpm-lock.yaml'
+      - 'package.json'
+      - '.github/workflows/ci-task-flow.yml'
 
 jobs:
+  # The task's own tests, on pull requests and before any image is built.
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter @boomerang-io/task-flow...
+      - run: pnpm --filter @boomerang-io/task-flow test
+
   call-template:
+    needs: test
+    if: github.event_name != 'pull_request'
     uses: ./.github/workflows/ci-template.yml
     with:
       service: 'task-flow'
