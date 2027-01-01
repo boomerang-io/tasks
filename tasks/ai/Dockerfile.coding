@@ -12,7 +12,7 @@
 # and points its ai-coding-agent revision's image at it.
 
 # ---- deps: the same install as tasks/ai/Dockerfile ----
-FROM alpine:3.20.2 AS deps
+FROM alpine:3.24 AS deps
 
 RUN apk add --no-cache bash coreutils nodejs npm
 
@@ -30,22 +30,19 @@ RUN pnpm --filter @boomerang-io/task-ai deploy --prod /out
 # ---- runtime: wolfi with the toolchains ----
 FROM cgr.dev/chainguard/wolfi-base:latest
 
-# Node (also the task's runtime), a JDK with Maven and Gradle, Python, Go, and the tools a build
-# script expects: bash, git, make and a C compiler, curl, and the usual file utilities.
-RUN apk upgrade --no-cache \
-    && apk add --no-cache \
-        nodejs npm \
-        openjdk-21 openjdk-21-default-jvm maven gradle \
-        python-3.12 py3.12-pip \
-        go \
-        bash git make gcc glibc-dev curl coreutils findutils grep sed gzip unzip \
-        ca-certificates-bundle
+# The toolchain is defined once, in images/toolchain, for this image and tasks/cicd/Dockerfile.build:
+# Node with npm, pnpm and yarn; a JDK with Maven and Gradle; Python with pip; Go; and bash, git,
+# make, a C compiler, curl, jq and the usual file utilities. It also creates the user, 2000, with
+# a home the toolchains' caches can write to.
+RUN --mount=type=bind,source=images/toolchain,target=/toolchain sh /toolchain/install.sh
 
+# >>> toolchain-env: identical in tasks/cicd/Dockerfile.build and tasks/ai/Dockerfile.coding
 ENV JAVA_HOME=/usr/lib/jvm/default-jvm \
     HOME=/home/flow \
     GOPATH=/home/flow/go \
     GOCACHE=/home/flow/.cache/go-build \
     PATH=/home/flow/go/bin:$PATH
+# <<< toolchain-env
 
 WORKDIR /opt/boomerang
 COPY --from=deps /out ./
@@ -54,9 +51,6 @@ RUN chmod +x /opt/boomerang/bin/prompt.js /opt/boomerang/bin/agent.js \
     && ln -s /opt/boomerang/bin/prompt.js /usr/bin/prompt \
     && ln -s /opt/boomerang/bin/agent.js /usr/bin/agent
 
-# A home the toolchains' caches (~/.m2, ~/.gradle, ~/.npm, the Go cache) can write to.
-RUN addgroup -g 2000 flow \
-    && adduser -D -u 2000 -G flow -h /home/flow flow
 USER 2000
 
 CMD ["agent"]

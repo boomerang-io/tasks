@@ -23,6 +23,16 @@ on:
         required: false
         type: string
         default: 'critical'
+      free_disk_space:
+        description: "Remove the runner's preinstalled toolchains first, for an image too large for the default free space"
+        required: false
+        type: boolean
+        default: false
+      build_cache:
+        description: "Keep build layers in the GitHub Actions cache. Off for an image whose layers would crowd out the other tasks' caches"
+        required: false
+        type: boolean
+        default: true
     secrets:
       docker_username:
         description: 'Dockerhub username'
@@ -38,6 +48,11 @@ jobs:
     permissions:
       contents: read
     steps:
+      - name: Free disk space
+        if: inputs.free_disk_space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
       - name: Checkout
         uses: actions/checkout@v4
       - name: Set up QEMU
@@ -72,8 +87,8 @@ jobs:
           platforms: linux/amd64
           load: true
           tags: ${{ inputs.service }}:scan
-          cache-from: type=gha,scope=${{ inputs.service }}
-          cache-to: type=gha,scope=${{ inputs.service }},mode=max
+          cache-from: ${{ inputs.build_cache && format('type=gha,scope={0}', inputs.service) || '' }}
+          cache-to: ${{ inputs.build_cache && format('type=gha,scope={0},mode=max', inputs.service) || '' }}
       - name: SBOM (syft)
         # The full package inventory of the image - base packages and node modules - as SPDX, kept
         # with the run for 90 days. The published image carries the same inventory as an
@@ -117,6 +132,6 @@ jobs:
           # SBOM and SLSA provenance attestations attached to the published manifest.
           sbom: true
           provenance: mode=max
-          cache-from: type=gha,scope=${{ inputs.service }}
-          cache-to: type=gha,scope=${{ inputs.service }},mode=max
+          cache-from: ${{ inputs.build_cache && format('type=gha,scope={0}', inputs.service) || '' }}
+          cache-to: ${{ inputs.build_cache && format('type=gha,scope={0},mode=max', inputs.service) || '' }}
           tags: boomerangio/${{ inputs.service }}:latest,boomerangio/${{ inputs.service }}:${{ env.VERSION }}

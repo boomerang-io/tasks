@@ -2,5 +2,6 @@ packages:
   - 'packages/cli'
   - 'packages/core'
   - 'tasks/ai'
+  - 'tasks/cicd'
   - 'tasks/resend'
   - 'tasks/flow'

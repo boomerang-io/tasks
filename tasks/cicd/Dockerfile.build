@@ -1,0 +1,63 @@
+# syntax=docker/dockerfile:1
+#
+# boomerangio/task-cicd-build - the image behind the `run-build` catalogue task: the repository's
+# own build, test or package command, run on an image that has the toolchains.
+#
+# It replaces the CICD worker's image per toolchain (Dockerfile-java, -node-ubuntu, -python-ubuntu)
+# and its install-at-run-time scripts (nvm, the Maven and Gradle downloads): what a build needs is
+# in the image, at the version the image was built with.
+#
+# A base to extend: a team whose project needs more adds it in its own image,
+#   FROM boomerangio/task-cicd-build:<version>
+#   USER root
+#   RUN apk add --no-cache <packages>
+#   USER 2000
+# and points its run-build revision's image at it.
+
+# ---- deps: resolve this task's workspace dependencies with pnpm (as tasks/ai/Dockerfile does) ----
+FROM alpine:3.24 AS deps
+
+RUN apk add --no-cache bash coreutils nodejs npm
+
+WORKDIR /workspace
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN npm install -g pnpm@$(node -p "require('./package.json').packageManager.split('@')[1]")
+
+COPY packages/core ./packages/core
+COPY tasks/cicd ./tasks/cicd
+
+RUN pnpm install --prod --frozen-lockfile --filter @boomerang-io/task-cicd...
+RUN pnpm --filter @boomerang-io/task-cicd deploy --prod /out
+
+# ---- runtime: wolfi with the toolchains ----
+FROM cgr.dev/chainguard/wolfi-base:latest
+
+# The toolchain is defined once, in images/toolchain, for this image and tasks/ai/Dockerfile.coding:
+# Node with npm, pnpm and yarn; a JDK with Maven and Gradle; Python with pip; Go; and bash, git,
+# make, a C compiler, curl, jq and the usual file utilities. It also creates the user, 2000, with
+# a home the toolchains' caches can write to.
+RUN --mount=type=bind,source=images/toolchain,target=/toolchain sh /toolchain/install.sh
+
+# >>> toolchain-env: identical in tasks/cicd/Dockerfile.build and tasks/ai/Dockerfile.coding
+ENV JAVA_HOME=/usr/lib/jvm/default-jvm \
+    HOME=/home/flow \
+    GOPATH=/home/flow/go \
+    GOCACHE=/home/flow/.cache/go-build \
+    PATH=/home/flow/go/bin:$PATH
+# <<< toolchain-env
+
+WORKDIR /opt/boomerang
+COPY --from=deps /out ./
+
+# The dispatcher sets the container command to a bare name, so each command is on PATH: run-build,
+# the build and test presets that are run-build with a script of their own, and the rest of the
+# package. wolfi-base ships no /usr/local/bin, hence /usr/bin; node resolves the link, so
+# node_modules is still found.
+RUN for f in /opt/boomerang/bin/*.js; do \
+      chmod +x "$f" && ln -s "$f" "/usr/bin/$(basename "$f" .js)"; \
+    done
+
+USER 2000
+
+CMD ["run-build"]

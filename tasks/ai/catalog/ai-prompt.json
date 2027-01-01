@@ -856,7 +856,7 @@
           "prompt"
         ],
         "envs": null,
-        "image": "boomerangio/task-ai:2.3.0",
+        "image": "boomerangio/task-ai:2.4.0",
         "results": [
           {
             "description": "The model's reply: the text, or the JSON string when Response format is json. Empty when it is too large for a result and Output file holds it",

@@ -1,0 +1,312 @@
+{
+  "task": {
+    "name": "helm-upgrade",
+    "status": "active",
+    "verified": true,
+    "labels": {},
+    "annotations": {
+      "boomerang#io/generation": "4",
+      "boomerang#io/kind": "Task"
+    },
+    "creationDate": {
+      "$date": "2026-12-31T00:00:00Z"
+    },
+    "type": "template"
+  },
+  "revisions": [
+    {
+      "displayName": "Helm Upgrade",
+      "description": "Install or upgrade a Helm release to a chart version and a set of values, waiting for it to be ready and optionally rolling back when it fails. The chart comes from a chart repository, an OCI registry or the run workspace.",
+      "category": "CI/CD",
+      "icon": "Launch",
+      "version": 1,
+      "changelog": {
+        "reason": "First revision",
+        "date": {
+          "$date": "2026-12-31T00:00:00Z"
+        }
+      },
+      "spec": {
+        "params": [
+          {
+            "description": "",
+            "label": "Release",
+            "type": "text",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "release",
+            "defaultValue": "",
+            "required": true,
+            "helpertext": "The release's name"
+          },
+          {
+            "description": "",
+            "label": "Chart",
+            "type": "text",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "chart",
+            "defaultValue": "",
+            "required": true,
+            "helpertext": "The chart's name in Chart repository URL, an oci:// reference, or a chart directory or archive on the workspace"
+          },
+          {
+            "description": "",
+            "label": "Chart repository URL",
+            "type": "url",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "repoUrl",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "The http(s) chart repository Chart is in. Blank for an oci:// chart or a chart on the workspace"
+          },
+          {
+            "description": "",
+            "label": "Repository username",
+            "type": "text",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "repoUsername",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "For a private chart repository or OCI registry"
+          },
+          {
+            "description": "",
+            "label": "Repository password",
+            "type": "password",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "repoPassword",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "For a private chart repository or OCI registry"
+          },
+          {
+            "description": "",
+            "label": "Chart version",
+            "type": "text",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "version",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "Blank is the latest version"
+          },
+          {
+            "description": "",
+            "label": "Namespace",
+            "type": "text",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "namespace",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "The release's namespace. Blank is the cluster context's default"
+          },
+          {
+            "description": "",
+            "label": "Create namespace",
+            "type": "boolean",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "createNamespace",
+            "defaultValue": "false",
+            "required": false,
+            "helpertext": "Create the namespace if it does not exist"
+          },
+          {
+            "description": "",
+            "label": "Values files",
+            "type": "text",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "valuesFiles",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "Comma-separated values files on the workspace, later ones winning"
+          },
+          {
+            "description": "",
+            "label": "Values",
+            "type": "texteditor::text",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "values",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "Values as YAML, applied after the values files"
+          },
+          {
+            "description": "",
+            "label": "Set",
+            "type": "textarea",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "set",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "key=value lines passed as --set, applied last, for example image.tag=1.2.3. Helm reads commas and braces in a value as lists, so escape them (a\\,b) or put the value in Values"
+          },
+          {
+            "description": "",
+            "label": "Reuse values",
+            "type": "boolean",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "reuseValues",
+            "defaultValue": "false",
+            "required": false,
+            "helpertext": "Start from the release's current values, as when only an image tag changes"
+          },
+          {
+            "description": "",
+            "label": "Install if absent",
+            "type": "boolean",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "install",
+            "defaultValue": "true",
+            "required": false,
+            "helpertext": "Install the release when it does not exist yet"
+          },
+          {
+            "description": "",
+            "label": "Wait",
+            "type": "boolean",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "wait",
+            "defaultValue": "true",
+            "required": false,
+            "helpertext": "Wait until the release's resources are ready, up to the timeout"
+          },
+          {
+            "description": "",
+            "label": "Roll back on failure",
+            "type": "boolean",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "rollbackOnFailure",
+            "defaultValue": "false",
+            "required": false,
+            "helpertext": "Return the release to its last good revision when the upgrade fails"
+          },
+          {
+            "description": "",
+            "label": "Timeout (seconds)",
+            "type": "number",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "timeoutSeconds",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "How long Helm waits for each operation. Blank is 300"
+          },
+          {
+            "description": "",
+            "label": "Pending wait (seconds)",
+            "type": "number",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "pendingWaitSeconds",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "How long to wait for a release another run left mid-upgrade before trying. Blank is 300"
+          },
+          {
+            "description": "",
+            "label": "Kubeconfig",
+            "type": "password",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "kubeconfig",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "A whole kubeconfig, as text. Give this, or Server and Token; give neither to use the task pod's own service account"
+          },
+          {
+            "description": "",
+            "label": "Cluster API URL",
+            "type": "text",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "server",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "The cluster API's https:// URL, with Token"
+          },
+          {
+            "description": "",
+            "label": "Token",
+            "type": "password",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "token",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "A bearer token for the cluster, such as a service account token"
+          },
+          {
+            "description": "",
+            "label": "CA certificate",
+            "type": "textarea",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "caCertificate",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "The cluster's CA certificate, PEM. Blank trusts the image's own certificate authorities"
+          },
+          {
+            "description": "",
+            "label": "Skip TLS verification",
+            "type": "boolean",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "insecureSkipTlsVerify",
+            "defaultValue": "false",
+            "required": false,
+            "helpertext": "Do not verify the cluster's certificate. Ignored when a CA certificate is given"
+          }
+        ],
+        "arguments": [],
+        "command": [
+          "helm-upgrade"
+        ],
+        "envs": null,
+        "image": "boomerangio/task-cicd:1.0.0",
+        "results": [
+          {
+            "description": "The release's name",
+            "name": "release"
+          },
+          {
+            "description": "The release's namespace",
+            "name": "namespace"
+          },
+          {
+            "description": "The release's revision after the upgrade",
+            "name": "revision"
+          },
+          {
+            "description": "The release's status, such as deployed",
+            "name": "status"
+          },
+          {
+            "description": "The version of the chart now deployed",
+            "name": "chartVersion"
+          },
+          {
+            "description": "The chart's app version",
+            "name": "appVersion"
+          }
+        ],
+        "script": null,
+        "workingDir": null
+      },
+      "parentRef": "helm-upgrade"
+    }
+  ]
+}

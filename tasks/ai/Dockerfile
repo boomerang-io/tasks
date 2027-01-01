@@ -13,7 +13,7 @@
 # CONTRIBUTING_TASKS.md.
 
 # ---- deps: resolve/install this task's workspace deps with pnpm ----
-FROM alpine:3.20.2 AS deps
+FROM alpine:3.24 AS deps
 
 RUN apk add --no-cache bash coreutils nodejs npm
 

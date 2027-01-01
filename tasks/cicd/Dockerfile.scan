@@ -1,0 +1,105 @@
+# syntax=docker/dockerfile:1
+#
+# boomerangio/task-cicd-scan - the image behind the `scan` catalogue task: syft, grype and
+# osv-scanner, with every database a scan reads baked in, so a scan needs no network at all.
+#
+# The databases are part of the image the way its binaries are: this build's copy is the source a
+# scan's findings come from, and each scan's results name the build, schema and checksum of the
+# database that produced them (grypeDb, eolDb, osvDb). A newer database is a newer image.
+#
+#   /opt/scan/grype   grype's vulnerability database
+#   /opt/scan/osv     OSV's advisories per ecosystem, malicious-package (MAL-) advisories included
+#   /opt/scan/eol     endoflife.date's product and release-cycle data
+#
+# Build context is the REPO ROOT, as for the other task-cicd images.
+
+# ---- deps: resolve this task's workspace dependencies with pnpm (as tasks/ai/Dockerfile does) ----
+FROM alpine:3.24 AS deps
+
+RUN apk add --no-cache bash coreutils nodejs npm
+
+WORKDIR /workspace
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN npm install -g pnpm@$(node -p "require('./package.json').packageManager.split('@')[1]")
+
+COPY packages/core ./packages/core
+COPY tasks/cicd ./tasks/cicd
+
+RUN pnpm install --prod --frozen-lockfile --filter @boomerang-io/task-cicd...
+RUN pnpm --filter @boomerang-io/task-cicd deploy --prod /out
+
+# ---- databases: downloaded once, on the build machine's own architecture ----
+# The data is the same for every platform, so it is fetched natively and copied into each.
+FROM --platform=$BUILDPLATFORM cgr.dev/chainguard/wolfi-base:latest AS databases
+
+RUN apk add --no-cache grype curl coreutils jq
+
+# grype: the database its own `db update` selects for this version's schema.
+RUN GRYPE_DB_CACHE_DIR=/opt/scan/grype GRYPE_CHECK_FOR_APP_UPDATE=false grype db update \
+    && GRYPE_DB_CACHE_DIR=/opt/scan/grype grype db status
+
+# endoflife.date: one document, every product with its release cycles and package identifiers.
+RUN mkdir -p /opt/scan/eol \
+    && curl -fsSL --retry 3 -o /opt/scan/eol/products.json https://endoflife.date/api/v1/products/full \
+    && jq -e '.result | length > 100' /opt/scan/eol/products.json
+
+# OSV: one archive per ecosystem, in the layout osv-scanner reads offline
+# (<dir>/osv-scalibr/<ecosystem>/all.zip). A scan fails to load if a package's ecosystem has no
+# archive here, so this is every ecosystem syft finds in a source checkout. The operating-system
+# ecosystems (Debian, Ubuntu, Wolfi, ...) are left out: they are gigabytes, and a checkout has no
+# installed OS packages. provenance.json records what was downloaded: when, and a checksum over
+# the archives' own checksums.
+ARG OSV_ECOSYSTEMS="npm PyPI Maven Go RubyGems NuGet crates.io Packagist Pub Hex GitHub%20Actions"
+RUN set -e; dir=/opt/scan/osv/osv-scalibr; \
+    for e in $OSV_ECOSYSTEMS; do \
+      name=$(printf '%s' "$e" | sed 's/%20/ /g'); mkdir -p "$dir/$name"; \
+      curl -fsSL --retry 3 -o "$dir/$name/all.zip" "https://osv-vulnerabilities.storage.googleapis.com/$e/all.zip"; \
+    done; \
+    cd "$dir" && sha256sum */all.zip > /opt/scan/osv/checksums.txt \
+    && jq -n --arg built "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+          --arg checksum "sha256:$(sha256sum /opt/scan/osv/checksums.txt | cut -d' ' -f1)" \
+          --arg ecosystems "$(printf '%s' "$OSV_ECOSYSTEMS" | sed 's/%20/ /g')" \
+          '{built: $built, schema: "osv-zip", checksum: $checksum, ecosystems: $ecosystems}' > /opt/scan/osv/provenance.json \
+    && chmod -R a+rX /opt/scan
+
+# ---- runtime ----
+FROM cgr.dev/chainguard/wolfi-base:latest
+
+# The scanners are Wolfi's own packages: rebuilt there as their dependencies are fixed, and at
+# whatever version this build installs, which /opt/boomerang/tool-versions records for the results.
+RUN apk upgrade --no-cache \
+    && apk add --no-cache nodejs bash ca-certificates-bundle syft grype osv-scanner \
+    && mkdir -p /opt/boomerang \
+    && echo "syft=$(syft version -o json | sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' | head -1) grype=$(grype version -o json | sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' | head -1) osv-scanner=$(osv-scanner --version | sed -n 's/^osv-scanner version: *//p' | head -1)" > /opt/boomerang/tool-versions \
+    && cat /opt/boomerang/tool-versions
+
+COPY --from=databases /opt/scan /opt/scan
+
+# Nothing here reaches the network at run time: no database update, no version check, and no
+# refusing a database for its age - the image's database is the one this scan is meant to use.
+ENV GRYPE_DB_CACHE_DIR=/opt/scan/grype \
+    GRYPE_DB_AUTO_UPDATE=false \
+    GRYPE_DB_VALIDATE_AGE=false \
+    GRYPE_CHECK_FOR_APP_UPDATE=false \
+    SYFT_CHECK_FOR_APP_UPDATE=false \
+    OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY=/opt/scan/osv \
+    EOL_DATA_FILE=/opt/scan/eol/products.json
+
+WORKDIR /opt/boomerang
+COPY --from=deps /out ./
+
+# The dispatcher sets the container command to a bare name, so each command is on PATH. wolfi-base
+# ships no /usr/local/bin, hence /usr/bin; node resolves the link, so node_modules is still found.
+RUN for c in git-clone run-build scan copy-image build-image helm-upgrade kubectl-apply; do \
+      chmod +x /opt/boomerang/bin/$c.js && ln -s /opt/boomerang/bin/$c.js /usr/bin/$c; \
+    done
+
+# Non-root. 2000 is the numeric user the Flow service images and the other task images run as, so
+# a checkout one task writes to the run workspace is one the next can read and change.
+RUN addgroup -g 2000 flow \
+    && adduser -D -u 2000 -G flow -h /home/flow flow
+ENV HOME=/home/flow
+USER 2000
+
+CMD ["scan"]

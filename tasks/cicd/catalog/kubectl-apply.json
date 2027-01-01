@@ -1,0 +1,200 @@
+{
+  "task": {
+    "name": "kubectl-apply",
+    "status": "active",
+    "verified": true,
+    "labels": {},
+    "annotations": {
+      "boomerang#io/generation": "4",
+      "boomerang#io/kind": "Task"
+    },
+    "creationDate": {
+      "$date": "2026-12-31T00:00:00Z"
+    },
+    "type": "template"
+  },
+  "revisions": [
+    {
+      "displayName": "Kubectl Apply",
+      "description": "Apply Kubernetes manifests from files on the run workspace, from the task itself or from a kustomization, and optionally wait for the workloads they roll out.",
+      "category": "CI/CD",
+      "icon": "Launch",
+      "version": 1,
+      "changelog": {
+        "reason": "First revision",
+        "date": {
+          "$date": "2026-12-31T00:00:00Z"
+        }
+      },
+      "spec": {
+        "params": [
+          {
+            "description": "",
+            "label": "Files",
+            "type": "text",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "files",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "Comma-separated manifest files or directories on the workspace"
+          },
+          {
+            "description": "",
+            "label": "Manifest",
+            "type": "texteditor::text",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "manifest",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "Manifests as YAML, applied with the files"
+          },
+          {
+            "description": "",
+            "label": "Kustomization directory",
+            "type": "text",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "kustomize",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "A directory on the workspace holding a kustomization.yaml, instead of Files and Manifest"
+          },
+          {
+            "description": "",
+            "label": "Namespace",
+            "type": "text",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "namespace",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "The namespace for resources that name none"
+          },
+          {
+            "description": "",
+            "label": "Dry run",
+            "type": "select",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "dryRun",
+            "defaultValue": "none",
+            "required": false,
+            "helpertext": "client or server reports what would change without changing it",
+            "options": [
+              {
+                "key": "none",
+                "value": "none"
+              },
+              {
+                "key": "client",
+                "value": "client"
+              },
+              {
+                "key": "server",
+                "value": "server"
+              }
+            ]
+          },
+          {
+            "description": "",
+            "label": "Wait for rollouts",
+            "type": "text",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "waitFor",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "Comma-separated kind/name workloads to wait for after applying, for example deployment/api"
+          },
+          {
+            "description": "",
+            "label": "Timeout (seconds)",
+            "type": "number",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "timeoutSeconds",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "How long to wait for each rollout. Blank is 300"
+          },
+          {
+            "description": "",
+            "label": "Kubeconfig",
+            "type": "password",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "kubeconfig",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "A whole kubeconfig, as text. Give this, or Server and Token; give neither to use the task pod's own service account"
+          },
+          {
+            "description": "",
+            "label": "Cluster API URL",
+            "type": "text",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "server",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "The cluster API's https:// URL, with Token"
+          },
+          {
+            "description": "",
+            "label": "Token",
+            "type": "password",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "token",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "A bearer token for the cluster, such as a service account token"
+          },
+          {
+            "description": "",
+            "label": "CA certificate",
+            "type": "textarea",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "caCertificate",
+            "defaultValue": "",
+            "required": false,
+            "helpertext": "The cluster's CA certificate, PEM. Blank trusts the image's own certificate authorities"
+          },
+          {
+            "description": "",
+            "label": "Skip TLS verification",
+            "type": "boolean",
+            "placeholder": "",
+            "readOnly": false,
+            "name": "insecureSkipTlsVerify",
+            "defaultValue": "false",
+            "required": false,
+            "helpertext": "Do not verify the cluster's certificate. Ignored when a CA certificate is given"
+          }
+        ],
+        "arguments": [],
+        "command": [
+          "kubectl-apply"
+        ],
+        "envs": null,
+        "image": "boomerangio/task-cicd:1.0.0",
+        "results": [
+          {
+            "description": "How many resources were applied",
+            "name": "count"
+          },
+          {
+            "description": "JSON array of the resources applied, as kind/name; shortened when there are many",
+            "name": "resources"
+          }
+        ],
+        "script": null,
+        "workingDir": null
+      },
+      "parentRef": "kubectl-apply"
+    }
+  ]
+}

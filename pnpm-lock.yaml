@@ -119,6 +119,12 @@ importers:
         specifier: ^7.15.0
         version: 7.15.0(zod@4.6.7)
 
+  tasks/cicd:
+    dependencies:
+      '@boomerang-io/task-core':
+        specifier: workspace:*
+        version: link:../../packages/core
+
   tasks/flow:
     dependencies:
       '@boomerang-io/task-cli':
