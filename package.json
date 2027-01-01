@@ -97,5 +97,12 @@
     "ignorePatterns": [
       "node_modules"
     ]
+  },
+  "pnpm": {
+    "overrides": {
+      "cross-spawn@<7": "^6.0.10",
+      "cross-spawn@>=7 <8": "^7.1.2",
+      "lodash@>=4 <4.18.0": "^4.18.1"
+    }
   }
 }

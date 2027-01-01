@@ -5,7 +5,7 @@
 # fetching it from the npm registry. See CONTRIBUTING_TASKS.md.
 
 # ---- deps: resolve/install this task's workspace deps with pnpm ----
-FROM alpine:3.20.2 AS deps
+FROM alpine:3.24 AS deps
 
 RUN apk add --no-cache bash coreutils nodejs npm
 
@@ -33,12 +33,19 @@ RUN pnpm install --prod --frozen-lockfile --filter @boomerang-io/task-resend...
 RUN pnpm --filter @boomerang-io/task-resend deploy --prod /out
 
 # ---- runtime: small alpine image, no pnpm/corepack, no build toolchain ----
-FROM alpine:3.20.2
+FROM alpine:3.24
 
 WORKDIR /opt/bin
 
 #Add Packages
-RUN apk add --no-cache bash sed grep curl coreutils nodejs npm
+# `apk upgrade` first: the base tag can lag the package repository. npm is pinned past Alpine's own
+# build for the fixes in the tar and pacote it bundles, as tasks/flow/Dockerfile does: Alpine's npm
+# installs it into /usr/local and is then removed, so only the pinned one is left.
+RUN apk upgrade --no-cache \
+    && apk add --no-cache bash sed grep curl coreutils nodejs npm \
+    && npm install -g npm@11.21.1 \
+    && apk del --no-cache npm \
+    && /usr/local/bin/npm cache clean --force
 
 WORKDIR /cli
 COPY --from=deps /out ./
