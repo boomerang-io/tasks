@@ -1,4 +1,4 @@
-import { log, results } from "@boomerang-io/task-core";
+import { log } from "@boomerang-io/task-core";
 import {
   TaskError,
   asBoolean,
@@ -19,7 +19,7 @@ import {
   describeRequest,
   failSpan,
   finalizeOutput,
-  fitOutput,
+  writeReplyResults,
   firstChoice,
   readSampling,
   recordCompletion,
@@ -354,16 +354,17 @@ async function runAgent({ input, model, connection, sampling, agent, messages, a
     }
 
     const output = finalizeOutput(finalContent, sampling);
+    let outputPath;
     if (isSet(input.outputFile)) {
-      const file = writeWorkspaceFile("outputFile", input.outputFile, output);
-      log.sys(`wrote ${output.length} chars to ${file}`);
+      outputPath = writeWorkspaceFile("outputFile", input.outputFile, output);
+      log.sys(`wrote ${output.length} chars to ${outputPath}`);
     }
 
     const finishReason = choice.finish_reason ?? "";
     const servedModel = completion.model ?? "";
     agentSpan.set({ "gen_ai.response.model": servedModel, "flow.agent.turns": turns, "flow.agent.tool_calls": toolCalls });
     const others = { finishReason, model: servedModel, ...usage, turns, toolCalls };
-    await results({ output: fitOutput(output, others), ...others });
+    await writeReplyResults(output, others, outputPath);
 
     log.good(
       `completed: ${output.length} chars, ${turns} turn(s), ${toolCalls} tool call(s), ${usage.totalTokens} tokens, ` +

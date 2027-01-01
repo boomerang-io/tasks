@@ -501,7 +501,7 @@
       "icon": "Code",
       "version": 2,
       "changelog": {
-        "reason": "The image takes its toolchain from the definition shared with task-cicd-build: Python 3.13 (was 3.12), and pnpm, yarn, jq, git-lfs, an ssh client and zip are added. No change to params or results",
+        "reason": "The image takes its toolchain from the definition shared with task-cicd-build: Python 3.13 (was 3.12), and pnpm, yarn, jq, git-lfs, an ssh client and zip are added. No change to params or results. With outputFile set the reply is in the file only, named by the new outputPath result; a reply too large for a result fails the task with its usage recorded, where it was cut before; and results are measured as they are encoded",
         "date": {
           "$date": "2027-01-01T00:00:00Z"
         }
@@ -750,7 +750,7 @@
             "type": "text",
             "required": false,
             "placeholder": "",
-            "helpertext": "A path on the run workspace to write the full reply to, for a following uploadartifact node. The output result still carries the reply up to the results cap.",
+            "helpertext": "A path on the run workspace to write the reply to, for the next node to read or an uploadartifact node to keep. When it is set the reply is in the file only: read the outputPath result, because output is empty. When it is blank the reply is the output result, and a reply too large for a result fails the task.",
             "defaultValue": "",
             "readOnly": false,
             "name": "outputFile"
@@ -925,8 +925,12 @@
         "image": "boomerangio/task-ai-coding:2.3.0",
         "results": [
           {
-            "description": "The model's reply: the text, or the JSON string when Response format is json",
+            "description": "The model's reply: the text, or the JSON string when Response format is json. Empty when Output file is set: the file holds the reply, and outputPath names it",
             "name": "output"
+          },
+          {
+            "description": "The workspace file that holds the reply, when Output file is set",
+            "name": "outputPath"
           },
           {
             "description": "Why the model stopped, as the endpoint reported it",

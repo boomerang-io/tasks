@@ -36,6 +36,7 @@
     "exit": 0,
     "resultKeys": [
       "output",
+      "outputPath",
       "finishReason",
       "model",
       "promptTokens",

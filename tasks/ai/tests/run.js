@@ -91,6 +91,20 @@ function readResults(resultsPath, channel) {
   return Object.fromEntries(fs.readdirSync(resultsPath).map((f) => [f, fs.readFileSync(path.join(resultsPath, f), "utf8")]));
 }
 
+/**
+ * The size of the termination message the results end up in. A Job's is the file as written. Tekton
+ * wraps the result files itself, in Go, beside its own start-time entry.
+ */
+function terminationMessageBytes(resultsPath, channel, results) {
+  if (channel === "file") return fs.statSync(resultsPath).size;
+  const entries = Object.entries(results).map(([key, value]) => ({ key, value, type: 1 }));
+  entries.push({ key: "StartedAt", value: "2006-01-02T15:04:05.000+07:00", type: 3 });
+  const go = JSON.stringify(entries)
+    .replace(/[<>&\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`)
+    .replace(/(\\\\)|\\([bf])/g, (all, backslash, c) => backslash ?? (c === "b" ? "\\u0008" : "\\u000c"));
+  return Buffer.byteLength(go);
+}
+
 async function runCase(file) {
   const fixture = JSON.parse(fs.readFileSync(file, "utf8"));
   const name = path.basename(file, ".json");
@@ -175,6 +189,10 @@ async function runCase(file) {
     problems.push(`results: could not read: ${e.message}`);
   }
   if (expect.results) matches(expect.results, results, "results", problems);
+  if (expect.resultsBytesBelow !== undefined) {
+    const size = terminationMessageBytes(resultsPath, channel, results);
+    if (size >= expect.resultsBytesBelow) problems.push(`results: expected fewer than ${expect.resultsBytesBelow} bytes written, got ${size}`);
+  }
   if (expect.resultKeys) {
     const keys = Object.keys(results).sort().join(",");
     if (keys !== [...expect.resultKeys].sort().join(",")) problems.push(`result keys: expected ${expect.resultKeys.sort().join(",")}, got ${keys}`);

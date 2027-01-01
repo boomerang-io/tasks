@@ -1,0 +1,52 @@
+{
+  "description": "On Tekton the measure counts what its Go entrypoint escapes: a reply of markup, line separators, backspace and form feed that fits as Node writes it fails the task",
+  "command": "prompt",
+  "params": {
+    "endpoint": "${PROVIDER}",
+    "token": "sk-test-do-not-log-me",
+    "model": "gpt-4o-mini",
+    "prompt": "Say a lot."
+  },
+  "env": {
+    "RESULTS_MAX_BYTES": "3607"
+  },
+  "provider": [
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-1",
+        "model": "gpt-4o-mini-2024-07-18",
+        "choices": [
+          {
+            "index": 0,
+            "finish_reason": "stop",
+            "message": {
+              "role": "assistant",
+              "content": "a<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\na<b>&c d e\bf\fg\n"
+            }
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 10,
+          "completion_tokens": 5,
+          "total_tokens": 15
+        }
+      }
+    }
+  ],
+  "expect": {
+    "exit": 1,
+    "results": {
+      "output": "",
+      "outputPath": "",
+      "totalTokens": "15",
+      "finishReason": "stop"
+    },
+    "resultsBytesBelow": 4096,
+    "stderr": [
+      "RESULTS_TOO_LARGE",
+      "Set outputFile"
+    ]
+  },
+  "resultsChannel": "directory"
+}

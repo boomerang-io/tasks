@@ -108,7 +108,7 @@ A path param is used as given when absolute and resolved against `/workspace` wh
 | `images` | no | Comma-separated images attached to the last user message after its text, in order. A workspace path is checked against `maxImageBytes`, typed from its first bytes (PNG, JPEG, GIF, WEBP; the file name is not trusted) and sent as a `data:` URL; an `https` URL is passed through for the provider to fetch. Any other scheme (`http:`, `data:`, `file:`) is `INVALID_PARAM`, so an image never travels inside a param. Needs a vision-capable model. A URL containing a comma encodes it as `%2C` |
 | `imageDetail` | no | `low`, `high` or `auto`, sent as `image_url.detail` on each image from `images` only when set. Set with no images, it is a warning and is ignored |
 | `maxImageBytes` | no | Largest workspace image, in bytes (default 5242880). A larger file is `FILE_TOO_LARGE`, never resized or skipped. Not sent; URLs are not checked, since the image never fetches them |
-| `outputFile` | no | A workspace path to write the full `output` to, for a following `uploadartifact` node; `output` still carries it up to the results cap |
+| `outputFile` | no | A workspace path to write the reply to, for the next node to read or an `uploadartifact` node to keep. When it is set the reply is in the file only: read `outputPath`, because `output` is empty. See [Results out](#results-out). |
 
 Exactly one of `prompt`, `promptFile`, `messages`, `messagesFile` must be given per kind: none is
 `MISSING_PARAM`, `prompt` with `promptFile` or `messages` with `messagesFile` is `INVALID_PARAM`.
@@ -196,7 +196,8 @@ same command on `boomerangio/task-ai-coding`, which adds the toolchains a build 
 
 | Result | Source | Empty when |
 | --- | --- | --- |
-| `output` | the reply text, or the bare JSON string under `responseFormat=json` | never |
+| `output` | the reply text, or the bare JSON string under `responseFormat=json` | `outputFile` is set: the file holds it |
+| `outputPath` | the absolute path of the file `outputFile` named | `outputFile` is not set |
 | `finishReason` | `choices[0].finish_reason` of the final turn | not reported |
 | `model` | `model` as served, which may be more specific than the one asked for | not reported |
 | `promptTokens` | `usage.prompt_tokens`, summed over turns | — (`0`) |
@@ -208,9 +209,15 @@ same command on `boomerangio/task-ai-coding`, which adds the toolchains a build 
 | `turns` | `ai-agent` only: model calls made | — |
 | `toolCalls` | `ai-agent` only: tool calls made | — |
 
+The reply is in one place, whatever its size: in the file when `outputFile` is set, with `outputPath`
+naming it and `output` empty, and in `output` when it is not. `output` is for a reply small enough to
+pass as a value; for anything longer, set `outputFile` and read `outputPath`.
+
 When `RESULTS_MAX_BYTES` is set (Flow 5.0.2 and later set it to the values budget of the declared
-results), `output` is cut to the room the other results leave, at a character boundary, with a
-warning; `outputFile` still receives all of it.
+results), a reply that does not fit beside the other results is never cut. The other results are
+written, so the usage is still recorded, and the task fails with `RESULTS_TOO_LARGE`. Results are
+measured as they are encoded: a quote, a backslash or a newline takes two bytes there, so a JSON reply
+is larger as a result than as text.
 
 Every declared result is always written, the optional counters as an empty string when the endpoint
 does not report them, so a results parser that filters by declared name always finds them.
@@ -223,15 +230,16 @@ Both result channels are handled from the one image:
 | a file (`/dev/termination-log`) | Kubernetes Jobs | one compact JSON object |
 
 `RESULTS_PATH` defaults to `/tekton/results` when the executor does not set it. All results
-together must not exceed 4096 bytes on Kubernetes — the native cap of the termination-message file
-— so a long completion will exceed it. Nothing truncates the answer to fit. For long output, use
-`outputFile` and hand the file to a following `uploadartifact` node, or lower `maxTokens`.
+together must stay under 4096 bytes on Kubernetes, the native cap of the termination-message file.
+Going over it loses every result of the task, not only the long one. A platform that does not set
+`RESULTS_MAX_BYTES` gets the reply as it came, so there a long one can still go over. For long
+output, set `outputFile` and read the file in the next node, or lower `maxTokens`.
 
 ## Failure
 
 Any failure exits non-zero with the reason on stderr, and the engine ends the task `failed`. The
 reasons are prefixed so they are greppable: `MISSING_PARAM`, `INVALID_PARAM`, `FILE_NOT_READABLE`,
-`FILE_NOT_WRITABLE`, `FILE_TOO_LARGE`, `REQUEST_FAILED`, `REQUEST_REJECTED`, `INVALID_RESPONSE`, `NO_COMPLETION`,
+`FILE_NOT_WRITABLE`, `FILE_TOO_LARGE`, `RESULTS_TOO_LARGE`, `REQUEST_FAILED`, `REQUEST_REJECTED`, `INVALID_RESPONSE`, `NO_COMPLETION`,
 and for the agent `UNKNOWN_TOOL` and `MAX_TURNS_EXCEEDED`.
 
 `429`, `5xx` and transport failures are retried, three attempts in total, on the SDK's exponential

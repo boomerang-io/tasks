@@ -1,5 +1,5 @@
 {
-  "description": "RESULTS_MAX_BYTES cuts the output result to the room the other results leave, with a warning; outputFile keeps all of it",
+  "description": "A reply larger than RESULTS_MAX_BYTES with outputFile set succeeds: the file holds it and outputPath names it",
   "command": "prompt",
   "params": {
     "endpoint": "${PROVIDER}",
@@ -38,14 +38,15 @@
   "expect": {
     "exit": 0,
     "results": {
-      "output": "$contains:word word"
+      "output": "",
+      "outputPath": "${WORKSPACE}/out.txt",
+      "totalTokens": "15"
     },
-    "stdout": [
-      "RESULTS_MAX_BYTES=300",
-      "so the output result is cut there"
-    ],
     "workspace": {
       "out.txt": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
-    }
+    },
+    "stdoutNot": [
+      "cut there"
+    ]
   }
 }

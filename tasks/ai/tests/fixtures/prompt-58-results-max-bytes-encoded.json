@@ -1,0 +1,52 @@
+{
+  "description": "A JSON reply too large for a result fails the task, with the usage it cost still recorded",
+  "command": "prompt",
+  "params": {
+    "endpoint": "${PROVIDER}",
+    "token": "sk-test-do-not-log-me",
+    "model": "gpt-4o-mini",
+    "prompt": "Say a lot."
+  },
+  "env": {
+    "RESULTS_MAX_BYTES": "3926"
+  },
+  "provider": [
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-1",
+        "model": "gpt-4o-mini-2024-07-18",
+        "choices": [
+          {
+            "index": 0,
+            "finish_reason": "stop",
+            "message": {
+              "role": "assistant",
+              "content": "{\"applied\":[{\"name\":\"package-0\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"},{\"name\":\"package-1\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"},{\"name\":\"package-2\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"},{\"name\":\"package-3\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"},{\"name\":\"package-4\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"},{\"name\":\"package-5\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"},{\"name\":\"package-6\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"},{\"name\":\"package-7\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"},{\"name\":\"package-8\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"},{\"name\":\"package-9\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"},{\"name\":\"package-10\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"},{\"name\":\"package-11\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"},{\"name\":\"package-12\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"},{\"name\":\"package-13\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"},{\"name\":\"package-14\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"},{\"name\":\"package-15\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"},{\"name\":\"package-16\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"},{\"name\":\"package-17\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"},{\"name\":\"package-18\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"},{\"name\":\"package-19\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"},{\"name\":\"package-20\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"},{\"name\":\"package-21\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"},{\"name\":\"package-22\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"},{\"name\":\"package-23\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"},{\"name\":\"package-24\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"},{\"name\":\"package-25\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"},{\"name\":\"package-26\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"},{\"name\":\"package-27\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"},{\"name\":\"package-28\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"},{\"name\":\"package-29\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"},{\"name\":\"package-30\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"},{\"name\":\"package-31\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"},{\"name\":\"package-32\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"},{\"name\":\"package-33\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"},{\"name\":\"package-34\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"},{\"name\":\"package-35\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"},{\"name\":\"package-36\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"},{\"name\":\"package-37\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"},{\"name\":\"package-38\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"},{\"name\":\"package-39\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"},{\"name\":\"package-40\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"},{\"name\":\"package-41\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"},{\"name\":\"package-42\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"},{\"name\":\"package-43\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"},{\"name\":\"package-44\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"},{\"name\":\"package-45\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"},{\"name\":\"package-46\",\"from\":\"1.0.0\",\"to\":\"1.0.1\",\"reason\":\"clears an advisory\"}]}"
+            }
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 10,
+          "completion_tokens": 5,
+          "total_tokens": 15
+        }
+      }
+    }
+  ],
+  "expect": {
+    "exit": 1,
+    "results": {
+      "output": "",
+      "outputPath": "",
+      "totalTokens": "15",
+      "finishReason": "stop"
+    },
+    "resultsBytesBelow": 4096,
+    "stderr": [
+      "RESULTS_TOO_LARGE",
+      "Set outputFile"
+    ]
+  },
+  "resultsChannel": "file"
+}

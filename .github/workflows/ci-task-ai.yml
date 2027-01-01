@@ -13,9 +13,33 @@ on:
       - 'images/toolchain/**'
       - '.github/workflows/ci-task-ai.yml'
       - '.github/workflows/ci-template.yml'
+  # The tests run on a pull request; nothing is built or published from one.
+  pull_request:
+    paths:
+      - 'tasks/ai/**'
+      - 'packages/core/**'
+      - '.github/workflows/ci-task-ai.yml'
 
 jobs:
+  # The commands replayed from their fixtures, before any image is built from them.
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter @boomerang-io/task-ai...
+      - run: pnpm --filter @boomerang-io/task-ai test
+
   call-template:
+    needs: test
+    if: github.event_name != 'pull_request'
     uses: ./.github/workflows/ci-template.yml
     with:
       service: 'task-ai'
@@ -30,6 +54,8 @@ jobs:
   # The same commands on the toolchain image for ai-coding-agent, built from the same tag. Its
   # toolchains (JDK, Maven, Gradle, Go, Python) bring their own advisories, so it gates on critical.
   call-template-coding:
+    needs: test
+    if: github.event_name != 'pull_request'
     uses: ./.github/workflows/ci-template.yml
     with:
       service: 'task-ai-coding'
