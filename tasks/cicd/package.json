@@ -1,6 +1,6 @@
 {
   "name": "@boomerang-io/task-cicd",
-  "version": "1.2.0",
+  "version": "1.0.0",
   "description": "Boomerang CI/CD Tasks - clone, build, scan, copy image, helm upgrade and kubectl apply, the uplift of the Boomerang CICD worker",
   "repository": "git@github.com:boomerang-io/tasks.git",
   "license": "Apache-2.0",

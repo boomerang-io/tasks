@@ -14,7 +14,7 @@ import { fileURLToPath } from "url";
 
 const CATALOG = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 /** The task-cicd release these definitions were written against. A later one is a new revision. */
-const VERSION = "1.1.0";
+const VERSION = "1.0.0";
 const DATE = { $date: "2027-01-01T00:00:00Z" };
 
 import { PRESETS } from "../../lib/presets.js";
