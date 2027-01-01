@@ -1,5 +1,5 @@
 import OpenAI from "openai";
-import { log } from "@boomerang-io/task-core";
+import { log, results } from "@boomerang-io/task-core";
 import { TaskError, asInteger, asJson, asJsonSchema, asNumber, isSet } from "./params.js";
 import { KIND, captureContent, redactMessages } from "./telemetry.js";
 
@@ -242,47 +242,34 @@ function encodedBytes(text) {
 }
 
 /**
- * The reply as results: `output`, `outputPath` where outputFile holds it, and `outputTruncated`,
- * "true" only when `output` is a part of the reply. RESULTS_MAX_BYTES (the values budget Flow sets,
- * from 5.0.2) is what every value together may take once encoded.
+ * Write the results of a finished reply. Exactly one of two places holds the reply, whatever its
+ * size: the file, when outputFile is set, with `outputPath` naming it and `output` empty; `output`
+ * otherwise.
  *
- * - It fits: `output` carries it, with or without a file.
- * - It does not, and a file holds it: `output` is empty and the file is the one copy. A piece of a
- *   JSON reply is no use downstream, and going over the limit loses every result of the task.
- * - It does not, and there is no file: `output` is cut at a character boundary, with a warning in
- *   the log and `outputTruncated` for the workflow, which cannot read the log.
+ * A reply that does not fit beside the other results is never cut: the other results are written,
+ * so the usage it cost is still recorded, and the task fails. RESULTS_MAX_BYTES (the values budget
+ * Flow sets, from 5.0.2) is what every value together may take once encoded; without it nothing is
+ * checked, because the limit is not known.
  */
-export function outputResults(output, others, outputPath = "", budget = process.env.RESULTS_MAX_BYTES) {
-  const outputTruncated = "false";
-  const max = Number.parseInt(budget ?? "", 10);
-  if (!Number.isInteger(max) || max <= 0) {
-    return { output, outputPath, outputTruncated };
-  }
-  const used = Object.values({ ...others, outputPath, outputTruncated }).reduce((sum, v) => sum + encodedBytes(String(v ?? "")), 0);
-  // One byte under, so the message never reaches the length at which Kubernetes cuts one.
-  const room = Math.max(0, max - used - 1);
-  const size = encodedBytes(output);
-  if (size <= room) {
-    return { output, outputPath, outputTruncated };
-  }
+export async function writeReplyResults(output, others, outputPath, budget = process.env.RESULTS_MAX_BYTES) {
   if (outputPath) {
-    log.sys(`output takes ${size} bytes as a result and there is room for ${room}, so it is in ${outputPath} only`);
-    return { output: "", outputPath, outputTruncated };
+    await results({ output: "", outputPath, ...others });
+    return;
   }
-  let kept = 0;
-  let end = 0;
-  for (const character of output) {
-    kept += encodedBytes(character);
-    if (kept > room) {
-      break;
+  const max = Number.parseInt(budget ?? "", 10);
+  if (Number.isInteger(max) && max > 0) {
+    const size = Object.values({ output, ...others }).reduce((sum, v) => sum + encodedBytes(String(v ?? "")), 0);
+    // At the budget is over it, so the message never reaches the length at which Kubernetes cuts one.
+    if (size >= max) {
+      await results({ output: "", outputPath: "", ...others });
+      throw new TaskError(
+        "RESULTS_TOO_LARGE",
+        `the task has exceeded the maximum allowed byte size for Result Parameters: ${size} of ${max}. ` +
+          "Set outputFile to write the reply to the workspace, and read outputPath in the next node",
+      );
     }
-    end += character.length;
   }
-  log.warn(
-    `output takes ${size} bytes as a result; RESULTS_MAX_BYTES=${max} leaves it ${room}, so the output result is cut there. ` +
-      "Set outputFile to keep all of it.",
-  );
-  return { output: output.slice(0, end), outputPath, outputTruncated: "true" };
+  await results({ output, outputPath: "", ...others });
 }
 
 /**

@@ -196,9 +196,8 @@ same command on `boomerangio/task-ai-coding`, which adds the toolchains a build 
 
 | Result | Source | Empty when |
 | --- | --- | --- |
-| `output` | the reply text, or the bare JSON string under `responseFormat=json` | it is too large for a result and `outputFile` holds it |
+| `output` | the reply text, or the bare JSON string under `responseFormat=json` | `outputFile` is set: the file holds it |
 | `outputPath` | the absolute path of the file `outputFile` named | `outputFile` is not set |
-| `outputTruncated` | `true` when `output` is only the first part of the reply, `false` otherwise | never |
 | `finishReason` | `choices[0].finish_reason` of the final turn | not reported |
 | `model` | `model` as served, which may be more specific than the one asked for | not reported |
 | `promptTokens` | `usage.prompt_tokens`, summed over turns | — (`0`) |
@@ -210,12 +209,15 @@ same command on `boomerangio/task-ai-coding`, which adds the toolchains a build 
 | `turns` | `ai-agent` only: model calls made | — |
 | `toolCalls` | `ai-agent` only: tool calls made | — |
 
+The reply is in one place, whatever its size: in the file when `outputFile` is set, with `outputPath`
+naming it and `output` empty, and in `output` when it is not. `output` is for a reply small enough to
+pass as a value; for anything longer, set `outputFile` and read `outputPath`.
+
 When `RESULTS_MAX_BYTES` is set (Flow 5.0.2 and later set it to the values budget of the declared
-results), the results are kept under it as they are encoded: a quote, a backslash or a newline takes
-two bytes there, so a JSON reply is larger as a result than as text. A reply that does not fit in the
-room the other results leave is in `outputFile` only, with `output` empty and `outputPath` naming the
-file. Without `outputFile`, `output` is cut to that room at a character boundary, with a warning, and
-`outputTruncated` is `true`: a JSON reply cut this way does not parse.
+results), a reply that does not fit beside the other results is never cut. The other results are
+written, so the usage is still recorded, and the task fails with `RESULTS_TOO_LARGE`. Results are
+measured as they are encoded: a quote, a backslash or a newline takes two bytes there, so a JSON reply
+is larger as a result than as text.
 
 Every declared result is always written, the optional counters as an empty string when the endpoint
 does not report them, so a results parser that filters by declared name always finds them.
@@ -237,7 +239,7 @@ output, set `outputFile` and read the file in the next node, or lower `maxTokens
 
 Any failure exits non-zero with the reason on stderr, and the engine ends the task `failed`. The
 reasons are prefixed so they are greppable: `MISSING_PARAM`, `INVALID_PARAM`, `FILE_NOT_READABLE`,
-`FILE_NOT_WRITABLE`, `FILE_TOO_LARGE`, `REQUEST_FAILED`, `REQUEST_REJECTED`, `INVALID_RESPONSE`, `NO_COMPLETION`,
+`FILE_NOT_WRITABLE`, `FILE_TOO_LARGE`, `RESULTS_TOO_LARGE`, `REQUEST_FAILED`, `REQUEST_REJECTED`, `INVALID_RESPONSE`, `NO_COMPLETION`,
 and for the agent `UNKNOWN_TOOL` and `MAX_TURNS_EXCEEDED`.
 
 `429`, `5xx` and transport failures are retried, three attempts in total, on the SDK's exponential
@@ -336,7 +338,7 @@ It is a base to extend. A team whose build needs something else adds it in its o
 points its `ai-coding-agent` revision at it:
 
 ```dockerfile
-FROM boomerangio/task-ai-coding:2.4.0
+FROM boomerangio/task-ai-coding:2.3.0
 USER root
 RUN apk add --no-cache rust
 USER 2000

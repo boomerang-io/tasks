@@ -1,5 +1,5 @@
 {
-  "description": "outputFile writes the agent's final answer to the workspace",
+  "description": "outputFile writes the agent's final answer to the workspace: output is empty and outputPath names the file",
   "command": "agent",
   "params": {
     "endpoint": "${PROVIDER}",
@@ -36,6 +36,10 @@
     "exit": 0,
     "workspace": {
       "answer.txt": "final"
+    },
+    "results": {
+      "output": "",
+      "outputPath": "${WORKSPACE}/answer.txt"
     }
   }
 }

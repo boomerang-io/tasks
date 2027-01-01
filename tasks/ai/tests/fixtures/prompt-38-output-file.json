@@ -1,5 +1,5 @@
 {
-  "description": "outputFile writes the full reply to the workspace, creating directories, while output still carries it",
+  "description": "outputFile writes the reply to the workspace, creating directories: output is empty and outputPath names the file, for a small reply too",
   "command": "prompt",
   "params": {
     "endpoint": "${PROVIDER}",
@@ -35,7 +35,7 @@
   "expect": {
     "exit": 0,
     "results": {
-      "output": "full reply",
+      "output": "",
       "outputPath": "${WORKSPACE}/out/reply.txt"
     },
     "workspace": {

@@ -1,5 +1,5 @@
 {
-  "description": "A reply too large for RESULTS_MAX_BYTES with outputFile set: the file holds all of it, output is empty and outputPath names the file",
+  "description": "A reply larger than RESULTS_MAX_BYTES with outputFile set succeeds: the file holds it and outputPath names it",
   "command": "prompt",
   "params": {
     "endpoint": "${PROVIDER}",
@@ -40,12 +40,8 @@
     "results": {
       "output": "",
       "outputPath": "${WORKSPACE}/out.txt",
-      "totalTokens": "15",
-      "outputTruncated": "false"
+      "totalTokens": "15"
     },
-    "stdout": [
-      "so it is in"
-    ],
     "workspace": {
       "out.txt": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
     },

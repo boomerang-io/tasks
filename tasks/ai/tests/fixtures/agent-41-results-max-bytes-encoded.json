@@ -1,5 +1,5 @@
 {
-  "description": "A JSON answer that fits raw and not once encoded: outputFile holds it, output is empty, and the usage results still arrive",
+  "description": "A JSON answer larger than a result with outputFile set succeeds: the file holds it and the usage results arrive",
   "command": "agent",
   "params": {
     "endpoint": "${PROVIDER}",
@@ -39,8 +39,7 @@
       "outputPath": "${WORKSPACE}/answer.json",
       "totalTokens": "50",
       "turns": "1",
-      "toolCalls": "0",
-      "outputTruncated": "false"
+      "toolCalls": "0"
     },
     "resultsBytesBelow": 4096,
     "workspace": {
@@ -49,6 +48,6 @@
   },
   "resultsChannel": "file",
   "env": {
-    "RESULTS_MAX_BYTES": "3879"
+    "RESULTS_MAX_BYTES": "3900"
   }
 }

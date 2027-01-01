@@ -1,4 +1,4 @@
-import { log, results } from "@boomerang-io/task-core";
+import { log } from "@boomerang-io/task-core";
 import { TaskError, isSet, readParams, requireParam, resolveMessages, writeWorkspaceFile } from "../lib/params.js";
 import {
   buildRequestBody,
@@ -7,7 +7,7 @@ import {
   describeRequest,
   failSpan,
   finalizeOutput,
-  outputResults,
+  writeReplyResults,
   firstChoice,
   readSampling,
   recordCompletion,
@@ -75,7 +75,7 @@ export async function run() {
   const servedModel = completion.model ?? "";
 
   const others = { finishReason, model: servedModel, ...usage };
-  await results({ ...outputResults(output, others, outputPath), ...others });
+  await writeReplyResults(output, others, outputPath);
 
   log.good(
     `completed: ${output.length} chars, ${usage.totalTokens} tokens, finishReason=${finishReason}, model=${servedModel}`,
