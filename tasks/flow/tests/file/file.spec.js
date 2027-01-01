@@ -89,6 +89,27 @@ describe("file commands", () => {
     });
   });
 
+  describe("replaceTokensInFile", () => {
+    it("replaces each token with the value of the property of that name", async () => {
+      await fs.writeFile(filePath, "hello @name@, welcome to @place@");
+      const allParams = Buffer.from("name=there\nplace=here\n").toString("base64");
+
+      const { code, stdout, stderr } = await runCommand("replaceTokensInFile", paramEnv({ path: tmpDir, files: "testfile.txt", allParams }));
+
+      expect(code, stdout + stderr).to.equal(0);
+      expect(await fs.readFile(filePath, "utf-8")).to.equal("hello there, welcome to here");
+    });
+
+    it("fails the task when the properties cannot be read, and leaves the file alone", async () => {
+      await fs.writeFile(filePath, "hello @name@");
+
+      const { code } = await runCommand("replaceTokensInFile", paramEnv({ path: tmpDir, files: "testfile.txt" }));
+
+      expect(code).to.not.equal(0);
+      expect(await fs.readFile(filePath, "utf-8")).to.equal("hello @name@");
+    });
+  });
+
   describe("replaceStringInFile", () => {
     it("replaces the matched string in place", async () => {
       await fs.writeFile(filePath, "pandas are adorable");
