@@ -10,6 +10,9 @@ on:
     paths:
       - 'tasks/resend/**'
       - 'packages/core/**'
+      # Every image installs from the workspace lockfile, so a dependency change rebuilds it.
+      - 'pnpm-lock.yaml'
+      - 'package.json'
       - '.github/workflows/ci-task-resend.yml'
       - '.github/workflows/ci-template.yml'
 
