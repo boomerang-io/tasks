@@ -10,6 +10,9 @@ on:
     paths:
       - 'tasks/cicd/**'
       - 'packages/core/**'
+      # Every image installs from the workspace lockfile, so a dependency change rebuilds it.
+      - 'pnpm-lock.yaml'
+      - 'package.json'
       - 'images/toolchain/**'
       - '.github/workflows/ci-task-cicd.yml'
       - '.github/workflows/ci-template.yml'
@@ -18,6 +21,9 @@ on:
     paths:
       - 'tasks/cicd/**'
       - 'packages/core/**'
+      # Every image installs from the workspace lockfile, so a dependency change rebuilds it.
+      - 'pnpm-lock.yaml'
+      - 'package.json'
       # The toolchain is shared with task-ai-coding, and the test that holds the two together is here.
       - 'images/toolchain/**'
       - 'tasks/ai/Dockerfile.coding'
