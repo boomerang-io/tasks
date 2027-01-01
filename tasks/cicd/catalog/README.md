@@ -39,8 +39,6 @@ pinned to the image tag that serves it. `tests/catalog.test.js` fails when a def
 param its command does not read, a result it does not set, or an image that is not a release of
 this package.
 
-| Revision | Image tag | What it adds |
+| Revision | Image tag | What it holds |
 | --- | --- | --- |
-| 1 | `1.0.0` | The first contract of the six command tasks |
-| 1 of `build-image` and of each preset | `1.1.0` | `build-image`, and the ten build and test presets. The six 1.0.0 tasks have no new revision |
-| `scan` 2, `build-image` 2 | `1.2.0` | `scan`: `image`, `username`, `password`, `platform`, `tlsVerify`, `vex`; SPDX input; `source`, `imageDigest`, `vexSuppressed`. `build-image`: `sbom`, `sbomGenerator`, `provenance`; `attestations` |
+| 1 of every task | `1.0.0` | The first release: the seven command tasks and the ten build and test presets |
