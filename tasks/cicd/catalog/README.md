@@ -42,3 +42,26 @@ this package.
 | Revision | Image tag | What it holds |
 | --- | --- | --- |
 | 1 of every task | `1.0.0` | The first release: the seven command tasks and the ten build and test presets |
+| `build-image` 2 | `1.0.0` | `securityProfile: elevated`, and nothing else: the same image and contract |
+
+## Which tasks ask for more than a restricted pod
+
+Flow runs a task pod restricted unless its revision says otherwise: user and group 2000, not
+root, no privilege escalation, every capability dropped, the runtime's default seccomp profile.
+A revision that needs more says `"securityProfile": "elevated"` in its `spec`, beside `image`;
+leaving the field out means restricted. A Flow from before the field ignores it.
+
+Only `build-image` is elevated, from its revision 2: its rootless builder has to create a user
+namespace and mount, which the default seccomp profile refuses. Every other task here runs
+restricted and leaves the field out. `tests/catalog.test.js` holds that.
+
+| Task | Profile | How it was checked |
+| --- | --- | --- |
+| `build-image` | elevated | Run in a container: refused under the default seccomp profile and with privilege escalation off; builds and pushes with seccomp off |
+| `git-clone` | restricted | Cloned a public repository as 2000:2000, capabilities dropped, no escalation, default seccomp, `HOME=/tmp` |
+| `copy-image` | restricted | Copied an image into a registry under the same settings |
+| `scan` | restricted | Scanned a checkout under the same settings with the network off: all four tools ran |
+| `run-build` and the ten presets | restricted | Nine preset runs (Go, Maven, Gradle, npm, pnpm, yarn, Python) under the same settings |
+| `helm-upgrade`, `kubectl-apply` | restricted | Started under the same settings and reached their tool; not run against a cluster |
+
+These were run in containers with those settings, not in a Kubernetes pod.

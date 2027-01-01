@@ -93,6 +93,20 @@ test("each preset's script is valid for the shell that runs it", async () => {
   }
 });
 
+test("only build-image asks Flow for an elevated pod; every other task runs restricted", () => {
+  // Flow runs a task pod restricted (uid 2000, no escalation, no capabilities, default seccomp)
+  // unless its revision says securityProfile: "elevated". Absent means restricted, so it is
+  // written only where it is needed: the rootless builder must unshare and mount.
+  for (const file of fs.readdirSync(path.join(ROOT, "catalog")).filter((f) => f.endsWith(".json"))) {
+    const doc = JSON.parse(fs.readFileSync(path.join(ROOT, "catalog", file), "utf8"));
+    for (const revision of doc.revisions) {
+      // build-image's first revision was released without the field and is not edited.
+      const expected = doc.task.name === "build-image" && revision.version >= 2 ? "elevated" : undefined;
+      assert.equal(revision.spec.securityProfile, expected, `${file} revision ${revision.version}`);
+    }
+  }
+});
+
 test("scan's results fit Flow's limit even when every scanner fails with a long reason", () => {
   // Flow caps a task's results at RESULTS_MAX_BYTES (4096 by default) and measures each with its
   // name and description around the value. The worst case for scan is every scanner not run.
