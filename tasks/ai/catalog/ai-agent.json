@@ -1290,7 +1290,7 @@
       "icon": "AI",
       "version": 4,
       "changelog": {
-        "reason": "A reply too large for a result is left to outputFile, named by the new outputPath result, and output is measured as it is encoded, so a reply full of quotes no longer loses every result",
+        "reason": "A reply too large for a result is left to outputFile, named by the new outputPath result; outputTruncated says when a reply with no file was cut; and output is measured as it is encoded, so a reply full of quotes no longer loses every result",
         "date": {
           "$date": "2027-01-01T00:00:00Z"
         }
@@ -1720,6 +1720,10 @@
           {
             "description": "The workspace file that holds the whole reply, when Output file is set",
             "name": "outputPath"
+          },
+          {
+            "description": "true when output is only the first part of a reply too large for a result, with no Output file to hold the rest; false otherwise",
+            "name": "outputTruncated"
           },
           {
             "description": "Why the model stopped, as the endpoint reported it",

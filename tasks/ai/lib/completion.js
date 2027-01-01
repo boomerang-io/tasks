@@ -224,37 +224,50 @@ export function stripThink(text) {
 
 /**
  * The bytes a value takes in the results Kubernetes carries. They are JSON, so a quote, a backslash
- * or a newline takes two and a control character six; Tekton's entrypoint also writes <, > and & as
- * six. Counted at the dearer rate, which holds for both executors.
+ * or a newline takes two and a control character six. Tekton's entrypoint is written in Go, which
+ * also writes <, > and & as six, the line separators U+2028 and U+2029 as six where they are three
+ * as they stand, and, before Go 1.22, backspace and form feed as six. Counted at the dearer rate,
+ * which holds for both executors.
  */
 function encodedBytes(text) {
-  return Buffer.byteLength(JSON.stringify(text)) - 2 + 5 * (text.match(/[<>&]/g)?.length ?? 0);
+  const count = (pattern) => text.match(pattern)?.length ?? 0;
+  return (
+    Buffer.byteLength(JSON.stringify(text)) -
+    2 +
+    5 * count(/[<>&]/g) +
+    // eslint-disable-next-line no-control-regex
+    4 * count(/[\u0008\u000c]/g) +
+    3 * count(/[\u2028\u2029]/g)
+  );
 }
 
 /**
- * The reply as results: `output`, and `outputPath` where outputFile holds it. RESULTS_MAX_BYTES (the
- * values budget Flow sets, from 5.0.2) is what every value together may take once encoded.
+ * The reply as results: `output`, `outputPath` where outputFile holds it, and `outputTruncated`,
+ * "true" only when `output` is a part of the reply. RESULTS_MAX_BYTES (the values budget Flow sets,
+ * from 5.0.2) is what every value together may take once encoded.
  *
  * - It fits: `output` carries it, with or without a file.
  * - It does not, and a file holds it: `output` is empty and the file is the one copy. A piece of a
  *   JSON reply is no use downstream, and going over the limit loses every result of the task.
- * - It does not, and there is no file: `output` is cut at a character boundary, with a warning.
+ * - It does not, and there is no file: `output` is cut at a character boundary, with a warning in
+ *   the log and `outputTruncated` for the workflow, which cannot read the log.
  */
 export function outputResults(output, others, outputPath = "", budget = process.env.RESULTS_MAX_BYTES) {
+  const outputTruncated = "false";
   const max = Number.parseInt(budget ?? "", 10);
   if (!Number.isInteger(max) || max <= 0) {
-    return { output, outputPath };
+    return { output, outputPath, outputTruncated };
   }
-  const used = Object.values({ ...others, outputPath }).reduce((sum, v) => sum + encodedBytes(String(v ?? "")), 0);
-  // One byte under: a termination message of exactly the limit cannot be told from one cut at it.
+  const used = Object.values({ ...others, outputPath, outputTruncated }).reduce((sum, v) => sum + encodedBytes(String(v ?? "")), 0);
+  // One byte under, so the message never reaches the length at which Kubernetes cuts one.
   const room = Math.max(0, max - used - 1);
   const size = encodedBytes(output);
   if (size <= room) {
-    return { output, outputPath };
+    return { output, outputPath, outputTruncated };
   }
   if (outputPath) {
     log.sys(`output takes ${size} bytes as a result and there is room for ${room}, so it is in ${outputPath} only`);
-    return { output: "", outputPath };
+    return { output: "", outputPath, outputTruncated };
   }
   let kept = 0;
   let end = 0;
@@ -269,7 +282,7 @@ export function outputResults(output, others, outputPath = "", budget = process.
     `output takes ${size} bytes as a result; RESULTS_MAX_BYTES=${max} leaves it ${room}, so the output result is cut there. ` +
       "Set outputFile to keep all of it.",
   );
-  return { output: output.slice(0, end), outputPath };
+  return { output: output.slice(0, end), outputPath, outputTruncated: "true" };
 }
 
 /**

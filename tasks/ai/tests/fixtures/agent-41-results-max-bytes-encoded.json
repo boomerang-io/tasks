@@ -39,7 +39,8 @@
       "outputPath": "${WORKSPACE}/answer.json",
       "totalTokens": "50",
       "turns": "1",
-      "toolCalls": "0"
+      "toolCalls": "0",
+      "outputTruncated": "false"
     },
     "resultsBytesBelow": 4096,
     "workspace": {
@@ -48,6 +49,6 @@
   },
   "resultsChannel": "file",
   "env": {
-    "RESULTS_MAX_BYTES": "3900"
+    "RESULTS_MAX_BYTES": "3879"
   }
 }

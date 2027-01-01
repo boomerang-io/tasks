@@ -8,7 +8,7 @@
     "prompt": "Say a lot."
   },
   "env": {
-    "RESULTS_MAX_BYTES": "3926"
+    "RESULTS_MAX_BYTES": "3905"
   },
   "provider": [
     {
@@ -39,11 +39,12 @@
     "results": {
       "output": "$contains:{\"applied\":[{\"name\":\"package-0\"",
       "outputPath": "",
-      "totalTokens": "15"
+      "totalTokens": "15",
+      "outputTruncated": "true"
     },
     "resultsBytesBelow": 4096,
     "stdout": [
-      "RESULTS_MAX_BYTES=3926",
+      "RESULTS_MAX_BYTES=3905",
       "so the output result is cut there"
     ]
   },

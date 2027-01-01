@@ -198,6 +198,7 @@ same command on `boomerangio/task-ai-coding`, which adds the toolchains a build 
 | --- | --- | --- |
 | `output` | the reply text, or the bare JSON string under `responseFormat=json` | it is too large for a result and `outputFile` holds it |
 | `outputPath` | the absolute path of the file `outputFile` named | `outputFile` is not set |
+| `outputTruncated` | `true` when `output` is only the first part of the reply, `false` otherwise | never |
 | `finishReason` | `choices[0].finish_reason` of the final turn | not reported |
 | `model` | `model` as served, which may be more specific than the one asked for | not reported |
 | `promptTokens` | `usage.prompt_tokens`, summed over turns | — (`0`) |
@@ -213,7 +214,8 @@ When `RESULTS_MAX_BYTES` is set (Flow 5.0.2 and later set it to the values budge
 results), the results are kept under it as they are encoded: a quote, a backslash or a newline takes
 two bytes there, so a JSON reply is larger as a result than as text. A reply that does not fit in the
 room the other results leave is in `outputFile` only, with `output` empty and `outputPath` naming the
-file. Without `outputFile`, `output` is cut to that room at a character boundary, with a warning.
+file. Without `outputFile`, `output` is cut to that room at a character boundary, with a warning, and
+`outputTruncated` is `true`: a JSON reply cut this way does not parse.
 
 Every declared result is always written, the optional counters as an empty string when the endpoint
 does not report them, so a results parser that filters by declared name always finds them.

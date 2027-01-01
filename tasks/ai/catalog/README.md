@@ -25,7 +25,7 @@ pinned to an older revision keeps running against that revision's image.
 | 2 | `task-ai@2.1.0` | `images`, `imageDetail`, `maxImageBytes`; content parts in `messages` documented; OpenTelemetry spans when the executor configures an OTLP endpoint (environment only, no param) |
 | 3 | `task-ai@2.2.0` | `ai-agent`: `workspaceTools`, `workdir`, `bashTimeoutSeconds`, `timeoutSeconds`; `output` fits `RESULTS_MAX_BYTES`. `ai-coding-agent` revision 1 is the same contract on `boomerangio/task-ai-coding:2.2.0` |
 | `ai-coding-agent` 2 | `task-ai@2.3.0` | no contract change: `task-ai-coding` takes its toolchain from `images/toolchain`, shared with `task-cicd-build` (Python 3.13, and pnpm, yarn, jq, git-lfs, an ssh client and zip added). `ai-prompt` and `ai-agent` have no new revision; `task-ai:2.3.0` is the same commands as 2.2.0 |
-| 4 | `task-ai@2.4.0` | `outputPath`; a reply too large for a result is in `outputFile` only, and the results are measured as they are encoded. `ai-prompt` revision 3 and `ai-coding-agent` revision 3, on `task-ai-coding:2.4.0`, are the same change |
+| 4 | `task-ai@2.4.0` | `outputPath` and `outputTruncated`; a reply too large for a result is in `outputFile` only, and the results are measured as they are encoded. `ai-prompt` revision 3 and `ai-coding-agent` revision 3, on `task-ai-coding:2.4.0`, are the same change |
 
 These two replace the original seeded `ai` task. `task-ai@2.0.0` is a major release because the
 `prompt` command drops the 1.x contract rather than extending it: `endpoint` and `token` are

@@ -40,7 +40,8 @@
     "results": {
       "output": "",
       "outputPath": "${WORKSPACE}/out.txt",
-      "totalTokens": "15"
+      "totalTokens": "15",
+      "outputTruncated": "false"
     },
     "stdout": [
       "so it is in"

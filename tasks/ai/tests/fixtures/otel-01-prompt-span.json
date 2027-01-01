@@ -53,6 +53,7 @@
     "resultKeys": [
       "output",
       "outputPath",
+      "outputTruncated",
       "finishReason",
       "model",
       "promptTokens",
