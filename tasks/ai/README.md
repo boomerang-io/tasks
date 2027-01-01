@@ -108,7 +108,7 @@ A path param is used as given when absolute and resolved against `/workspace` wh
 | `images` | no | Comma-separated images attached to the last user message after its text, in order. A workspace path is checked against `maxImageBytes`, typed from its first bytes (PNG, JPEG, GIF, WEBP; the file name is not trusted) and sent as a `data:` URL; an `https` URL is passed through for the provider to fetch. Any other scheme (`http:`, `data:`, `file:`) is `INVALID_PARAM`, so an image never travels inside a param. Needs a vision-capable model. A URL containing a comma encodes it as `%2C` |
 | `imageDetail` | no | `low`, `high` or `auto`, sent as `image_url.detail` on each image from `images` only when set. Set with no images, it is a warning and is ignored |
 | `maxImageBytes` | no | Largest workspace image, in bytes (default 5242880). A larger file is `FILE_TOO_LARGE`, never resized or skipped. Not sent; URLs are not checked, since the image never fetches them |
-| `outputFile` | no | A workspace path to write the full reply to, for the next node to read or an `uploadartifact` node to keep. `output` carries the reply too when it fits in a result, and is empty when it does not |
+| `outputFile` | no | A workspace path to write the reply to, for the next node to read or an `uploadartifact` node to keep. When it is set the reply is in the file only: read `outputPath`, because `output` is empty. See [Results out](#results-out). |
 
 Exactly one of `prompt`, `promptFile`, `messages`, `messagesFile` must be given per kind: none is
 `MISSING_PARAM`, `prompt` with `promptFile` or `messages` with `messagesFile` is `INVALID_PARAM`.
