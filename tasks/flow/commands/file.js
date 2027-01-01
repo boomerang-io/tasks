@@ -299,16 +299,24 @@ export async function replaceTokensInFile() {
     },
   };
 
-  allParamsBuffer = Buffer.from(allParams, "base64").toString("utf-8");
-  if (
-    !allParamsBuffer ||
-    0 === allParamsBuffer.length ||
-    "��" === allParamsBuffer
-  ) {
-    // allParamsDecoded = properties.parse(allParams.substring(1).substring(0, allParams.length), options);
-    allParamsDecoded = properties.parse(allParams, options);
-  } else {
-    allParamsDecoded = properties.parse(allParamsBuffer, options);
+  // A failure here fails the task: left to reject, it was logged and the task ended green
+  // having replaced nothing.
+  try {
+    const allParamsBuffer = Buffer.from(allParams, "base64").toString("utf-8");
+    if (
+      !allParamsBuffer ||
+      0 === allParamsBuffer.length ||
+      "��" === allParamsBuffer
+    ) {
+      // allParamsDecoded = properties.parse(allParams.substring(1).substring(0, allParams.length), options);
+      allParamsDecoded = properties.parse(allParams, options);
+    } else {
+      allParamsDecoded = properties.parse(allParamsBuffer, options);
+    }
+  } catch (e) {
+    log.err("The parameter 'allParams' could not be read as properties:", e.message);
+    process.exit(1);
+    return;
   }
   log.debug("allParamsDecoded:", allParamsDecoded);
   var replacedFiles = await replaceTokensInFileWithProps(
