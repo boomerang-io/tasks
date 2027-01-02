@@ -100,14 +100,29 @@ describe("file commands", () => {
       expect(await fs.readFile(filePath, "utf-8")).to.equal("hello there, welcome to here");
     });
 
-    it("fails the task when the properties cannot be read, and leaves the file alone", async () => {
-      await fs.writeFile(filePath, "hello @name@");
+    // A blank param reaches the task either as an empty value or not at all, depending on whether
+    // its name is listed: both mean "no properties", and the replace is still attempted.
+    for (const [how, extra] of [["left out", {}], ["empty", { allParams: "" }]]) {
+      it(`attempts the replace when allParams is ${how}, and succeeds with nothing to substitute`, async () => {
+        await fs.writeFile(filePath, "hello @name@");
 
-      const { code } = await runCommand("replaceTokensInFile", paramEnv({ path: tmpDir, files: "testfile.txt" }));
+        const { code, stdout, stderr } = await runCommand("replaceTokensInFile", paramEnv({ path: tmpDir, files: "testfile.txt", ...extra }));
 
-      expect(code).to.not.equal(0);
-      expect(await fs.readFile(filePath, "utf-8")).to.equal("hello @name@");
-    });
+        expect(code, stdout + stderr).to.equal(0);
+        expect(await fs.readFile(filePath, "utf-8")).to.equal("hello @name@");
+      });
+
+      it(`lets the replace decide the outcome when allParams is ${how}: no matching file fails only with failIfNotFound`, async () => {
+        await fs.writeFile(filePath, "hello @name@");
+
+        const lenient = await runCommand("replaceTokensInFile", paramEnv({ path: tmpDir, files: "nothing-by-this-name.txt", ...extra }));
+        expect(lenient.code, lenient.stdout + lenient.stderr).to.equal(0);
+
+        const strict = await runCommand("replaceTokensInFile", paramEnv({ path: tmpDir, files: "nothing-by-this-name.txt", failIfNotFound: "true", ...extra }));
+        expect(strict.code).to.equal(1);
+        expect(strict.stdout + strict.stderr).to.include("Not found any matches");
+      });
+    }
   });
 
   describe("replaceStringInFile", () => {

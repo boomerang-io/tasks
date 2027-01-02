@@ -299,17 +299,19 @@ export async function replaceTokensInFile() {
     },
   };
 
-  // A failure here fails the task: left to reject, it was logged and the task ended green
-  // having replaced nothing.
+  // No properties is allowed: the param may be blank or left out, and the replace then runs with
+  // nothing to substitute, its outcome decided by the replace itself. Only a value that is given
+  // and cannot be parsed fails the task here.
+  const given = allParams ?? "";
   try {
-    const allParamsBuffer = Buffer.from(allParams, "base64").toString("utf-8");
+    const allParamsBuffer = Buffer.from(given, "base64").toString("utf-8");
     if (
       !allParamsBuffer ||
       0 === allParamsBuffer.length ||
       "��" === allParamsBuffer
     ) {
       // allParamsDecoded = properties.parse(allParams.substring(1).substring(0, allParams.length), options);
-      allParamsDecoded = properties.parse(allParams, options);
+      allParamsDecoded = properties.parse(given, options);
     } else {
       allParamsDecoded = properties.parse(allParamsBuffer, options);
     }
